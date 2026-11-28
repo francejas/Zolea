@@ -323,10 +323,24 @@ describe('PlanDesigner', () => {
       cell(6, 5).click();
       await settle();
 
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-      expect(fixture.componentInstance.canLeave()).toBe(false);
-      expect(confirm).toHaveBeenCalledWith('Tenés cambios sin guardar en el plano. ¿Salir igual?');
-      confirm.mockRestore();
+      const dialog = page.querySelector<HTMLDialogElement>('dialog.z-modal')!;
+      const stay = fixture.componentInstance.canLeave() as Promise<boolean>;
+      await settle();
+      expect(dialog.open).toBe(true);
+      expect(text(dialog)).toContain('Tenés cambios sin guardar en el plano.');
+      button('Seguir editando').click();
+      expect(await stay).toBe(false);
+      expect(dialog.open).toBe(false);
+
+      const leave = fixture.componentInstance.canLeave() as Promise<boolean>;
+      await settle();
+      button('Salir sin guardar').click();
+      expect(await leave).toBe(true);
+
+      const escaped = fixture.componentInstance.canLeave() as Promise<boolean>;
+      await settle();
+      dialog.dispatchEvent(new Event('close'));
+      expect(await escaped).toBe(false);
     });
   });
 

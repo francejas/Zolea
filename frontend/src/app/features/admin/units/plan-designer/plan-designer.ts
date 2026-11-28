@@ -113,6 +113,10 @@ export class PlanDesigner {
   protected readonly notice = signal('');
   protected readonly saveError = signal('');
   private readonly noticeEl = viewChild<ElementRef<HTMLElement>>('noticeEl');
+  private readonly leaveDialog = viewChild<ElementRef<HTMLDialogElement>>('leaveDialog');
+  /** La pregunta de salir que espera respuesta, y cómo contestarla. */
+  private leaveAnswer: Promise<boolean> | null = null;
+  private resolveLeave: ((leave: boolean) => void) | null = null;
 
   /** La unidad de cada casilla ocupada, por «x,y». */
   private readonly byCell = computed(() => {
@@ -188,9 +192,26 @@ export class PlanDesigner {
     });
   }
 
-  /** Para la guarda de la ruta: con cambios sin guardar, se pregunta. */
-  canLeave(): boolean {
-    return !this.dirty() || window.confirm('Tenés cambios sin guardar en el plano. ¿Salir igual?');
+  /**
+   * Para la guarda de la ruta: con cambios sin guardar, se pregunta en un cuadro. La navegación
+   * espera la respuesta; Esc y «Seguir editando» la frenan.
+   */
+  canLeave(): boolean | Promise<boolean> {
+    if (!this.dirty()) return true;
+    if (!this.leaveAnswer) {
+      this.leaveAnswer = new Promise<boolean>((resolve) => (this.resolveLeave = resolve));
+      this.leaveDialog()?.nativeElement.showModal();
+    }
+    return this.leaveAnswer;
+  }
+
+  /** Cierra el cuadro y responde a la guarda; si ya respondió, no hace nada. */
+  protected answerLeave(leave: boolean): void {
+    const resolve = this.resolveLeave;
+    this.resolveLeave = null;
+    this.leaveAnswer = null;
+    resolve?.(leave);
+    this.leaveDialog()?.nativeElement.close();
   }
 
   protected onBeforeUnload(event: BeforeUnloadEvent): void {

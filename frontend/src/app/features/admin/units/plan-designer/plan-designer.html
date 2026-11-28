@@ -253,4 +253,22 @@
       }
     }
   }
+
+  <!-- Salir con cambios sin guardar: la guarda de la ruta espera lo que se elija acá. -->
+  <dialog
+    #leaveDialog
+    class="z-modal"
+    aria-labelledby="leave-title"
+    aria-describedby="leave-body"
+    (close)="answerLeave(false)"
+  >
+    <h2 id="leave-title" class="z-modal__title">¿Salir sin guardar el plano?</h2>
+    <p id="leave-body" class="z-modal__body">
+      Tenés cambios sin guardar en el plano. Si salís ahora, se pierden.
+    </p>
+    <div class="z-modal__actions">
+      <z-btn variant="secondary" block (click)="answerLeave(false)">Seguir editando</z-btn>
+      <z-btn variant="danger" block (click)="answerLeave(true)">Salir sin guardar</z-btn>
+    </div>
+  </dialog>
 </section>
