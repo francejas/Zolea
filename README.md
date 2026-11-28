@@ -218,6 +218,7 @@ http://localhost:8080/swagger-ui/index.html
 | `GET` | `/api/resorts/{id}/occupied-units` | — | Unidades ocupadas entre `from` y `to` |
 | `GET` | `/api/resorts/my` | ADMIN | Mi balneario |
 | `PUT` | `/api/resorts/my` | ADMIN | Actualizar datos del balneario |
+| `PUT` | `/api/resorts/my/plan` | ADMIN | Guardar el plano: la casilla de cada unidad en la grilla |
 | `POST` | `/api/resorts/my/photos` | ADMIN | Subir fotos (multipart, jpg, png o webp de hasta 5 MB, hasta 10 por balneario) |
 | `PUT` | `/api/resorts/my/photos/order` | ADMIN | Ordenar las fotos; la primera es la portada |
 | `DELETE` | `/api/resorts/my/photos/{photoId}` | ADMIN | Borrar una foto |
