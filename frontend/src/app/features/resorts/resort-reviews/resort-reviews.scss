@@ -44,3 +44,129 @@
   font-size: var(--text-small);
   color: var(--color-text-muted);
 }
+
+/* --- Ordenar y filtrar (#74) ---
+   El resumen de estrellas y «Ordenar por», arriba de la lista. En el celular, uno debajo del otro. */
+.reviews__tools {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.reviews__summary {
+  display: grid;
+  gap: 2px;
+  max-width: 420px;
+}
+
+/* Cada fila es un botón: la etiqueta, la barra y la cantidad. La elegida, en tinta. */
+.reviews__all,
+.reviews__bar {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) 2.5ch;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch-min);
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--color-ink);
+  font: 500 var(--text-small) / 1.2 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.reviews__all {
+  grid-template-columns: minmax(0, 1fr) 2.5ch;
+}
+
+.reviews__all:hover,
+.reviews__bar:hover {
+  background: var(--color-sand-soft);
+}
+
+.reviews__all[aria-pressed='true'],
+.reviews__bar[aria-pressed='true'] {
+  border-color: var(--color-ink);
+  background: var(--color-sand-soft);
+}
+
+.reviews__bar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* La estrella, como las de z-rating. */
+.reviews__bar-label .z-icon {
+  color: var(--color-coral-text);
+  fill: var(--color-coral-text);
+}
+
+.reviews__track {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-sand);
+  overflow: hidden;
+}
+
+.reviews__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-ink);
+}
+
+.reviews__count {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--color-text-muted);
+}
+
+.reviews__sort {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+}
+
+.reviews__sort .z-input {
+  height: var(--control-compact);
+  border-radius: var(--radius-pill);
+  font-size: 15px;
+}
+
+.reviews__status {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+
+.reviews__empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+}
+
+.reviews__empty p {
+  margin: 0;
+}
+
+/* Recibe el foco después de «Ver más»: sin contorno, como un aviso. */
+.reviews__item:focus {
+  outline: none;
+}
+
+.reviews__more {
+  justify-self: start;
+  margin-top: var(--space-3);
+}
+
+@media (min-width: 768px) {
+  .reviews__tools {
+    grid-template-columns: minmax(0, 420px) 220px;
+    justify-content: space-between;
+    align-items: start;
+  }
+}
