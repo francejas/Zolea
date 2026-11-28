@@ -31,7 +31,6 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -58,10 +57,12 @@ public class ResortController {
                     + "Con cualquier filtro, solo los activos que tienen al menos una unidad no bloqueada que "
                     + "cumpla el tipo y el precio y, si vienen fechas, esté libre en esas fechas: sin una reserva "
                     + "pendiente o confirmada que se pise con ellas, contando los dos extremos. Con fechas, "
-                    + "availableUnits dice cuántas unidades cumplen; sin fechas es null.")
+                    + "availableUnits dice cuántas unidades cumplen; sin fechas es null. El puntaje (minRating, "
+                    + "stars) y el orden (sort) se aplican sobre ese resultado, con el promedio que muestra "
+                    + "cada balneario, con un decimal.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Los balnearios que cumplen; la lista vacía si ninguno"),
-            @ApiResponse(responseCode = "400", description = "Una sola de las dos fechas, from después de to, from en el pasado, un type que no existe o un parámetro mal escrito", content = @Content)
+            @ApiResponse(responseCode = "400", description = "Una sola de las dos fechas, from después de to, from en el pasado, un type que no existe, minRating o stars fuera de 1 a 5, un sort que no es rating o un parámetro mal escrito", content = @Content)
     })
     public ResponseEntity<List<ResortResponse>> getResorts(
             @Parameter(description = "Nombre o ubicación, sin distinguir mayúsculas", example = "mar del plata")
@@ -76,9 +77,18 @@ public class ResortController {
             @RequestParam(required = false) BigDecimal maxPrice,
             @Parameter(description = "Servicios que tiene que tener el balneario, todos. Separados por coma "
                     + "o repitiendo el parámetro", example = "[1, 2]")
-            @RequestParam(required = false) List<Long> amenityIds) {
+            @RequestParam(required = false) List<Long> amenityIds,
+            @Parameter(description = "Promedio mínimo de las reseñas, de 1 a 5. Los que no tienen reseñas no pasan",
+                    example = "4.5")
+            @RequestParam(required = false) BigDecimal minRating,
+            @Parameter(description = "Estrellas exactas, de 1 a 5: un promedio de 4 a 4,9 cuenta como 4. "
+                    + "Los que no tienen reseñas no pasan", example = "4")
+            @RequestParam(required = false) Integer stars,
+            @Parameter(description = "rating: por promedio, de mayor a menor, y a igual promedio el de más reseñas; "
+                    + "los que no tienen reseñas, al final. Sin mandar, el orden de siempre", example = "rating")
+            @RequestParam(required = false) String sort) {
         return ResponseEntity.ok(resortService.search(
-                new ResortSearch(q, from, to, type, maxPrice, amenityIds)));
+                new ResortSearch(q, from, to, type, maxPrice, amenityIds, minRating, stars, sort)));
     }
 
     @GetMapping("/{id}")
@@ -115,15 +125,15 @@ public class ResortController {
     @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/my")
     @SecurityRequirement(name = "bearerAuth")
-    @Operation(summary = "Obtener mi balneario (Admin)", description = "Devuelve el balneario asociado al email del JWT.")
+    @Operation(summary = "Obtener mi balneario (Admin)", description = "Devuelve el balneario que tiene asignado el administrador del token.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "El balneario del administrador que hace el pedido"),
             @ApiResponse(responseCode = "401", description = "Sin token, o con el token vencido", content = @Content),
             @ApiResponse(responseCode = "403", description = "Hace falta rol de administrador", content = @Content),
             @ApiResponse(responseCode = "404", description = "El administrador no tiene balneario asignado", content = @Content)
     })
-    public ResponseEntity<ResortResponse> getMyResort(Authentication auth) {
-        return ResponseEntity.ok(resortService.getMyResort(auth.getName()));
+    public ResponseEntity<ResortResponse> getMyResort(@AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(resortService.getMyResort(principal.idManagedResort()));
     }
 
     @PreAuthorize("hasRole('ADMIN')")
@@ -136,8 +146,9 @@ public class ResortController {
             @ApiResponse(responseCode = "403", description = "Hace falta rol de administrador", content = @Content),
             @ApiResponse(responseCode = "404", description = "El administrador no tiene balneario asignado", content = @Content)
     })
-    public ResponseEntity<ResortActionResponse> updateMyResort(Authentication auth, @RequestBody ResortRequest request) {
-        ResortResponse saved = resortService.updateMyResort(auth.getName(), request);
+    public ResponseEntity<ResortActionResponse> updateMyResort(@AuthenticationPrincipal UserPrincipal principal,
+                                                               @RequestBody ResortRequest request) {
+        ResortResponse saved = resortService.updateMyResort(principal.idManagedResort(), request);
         return ResponseEntity.ok(new ResortActionResponse("Balneario actualizado correctamente.", saved));
     }
 

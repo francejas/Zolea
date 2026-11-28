@@ -48,6 +48,11 @@ Authorization: Bearer eyJ...
 
 **Dura una hora.** Cuando vence, la API responde `401` y hay que volver a iniciar sesión.
 
+**Una cuenta desactivada** por la cuenta de Zolea (#72) no ingresa: con la contraseña correcta, el
+login responde `401` con `"Tu cuenta está desactivada. Escribinos para reactivarla."`; con una
+equivocada, el mensaje de siempre, para no revelar qué emails existen. Si tenía la sesión abierta,
+su token deja de valer en el pedido siguiente (`401`), aunque no haya vencido.
+
 ### Al recargar la página
 
 El token sobrevive en `localStorage`, pero el resto del estado no. En lugar de guardar el usuario
@@ -151,9 +156,10 @@ es una lista cerrada, el mensaje trae los valores posibles. Un `500` es siempre 
   **la cuenta de Zolea**: el ADMIN sin balneario (`zolea@zolea.com` en la demo). El administrador
   de un balneario recibe `403`, con el texto genérico, y elige los que ofrece en
   `PUT /api/resorts/my`, con `amenityIds`. Listar el catálogo sigue siendo público.
-- **Mi balneario** (`PUT /api/resorts/my`) manda el formulario entero: la descripción y la foto se
-  reemplazan siempre, y vacías se borran. `PUT /api/resorts/{id}` es parcial: lo que llega vacío
-  o no viene se conserva.
+- **Mi balneario** (`PUT /api/resorts/my`) manda el formulario entero: la descripción se reemplaza
+  siempre, y vacía se borra. `coverPhotoUrl` ya no está en el formulario: sin el campo queda la
+  dirección que había, y vacío la borra. `PUT /api/resorts/{id}` es parcial: lo que llega vacío o
+  no viene se conserva. Las fotos van aparte (ver «Fotos del balneario», más abajo).
 - **Los balnearios** son de la cuenta de Zolea (#71), en la pantalla Balnearios
   (`/admin/resorts`). El administrador de un balneario recibe `403` en el listado y en el alta.
   - `GET /api/resorts/all`: todos, activos e inactivos, ordenados por nombre, con su
@@ -166,11 +172,29 @@ es una lista cerrada, el mensaje trae los valores posibles. Un `500` es siempre 
     email, teléfono o DNI que ya es de otra cuenta responde `409` con el campo.
   - `PUT /api/resorts/{id}/inactive` y `/active`: la cuenta de Zolea desactiva y reactiva
     cualquiera; el administrador de un balneario, solo el suyo.
-  Esa cuenta maneja el catálogo y los balnearios, y nada más: el panel le sigue respondiendo `403`.
+- **Los usuarios** también son de la cuenta de Zolea (#72), en la pantalla Usuarios
+  (`/admin/users`, y `/admin/users/{id}` para el detalle). Un cliente y el administrador de un
+  balneario reciben `403` en todo `/api/accounts`.
+  - `GET /api/accounts?q=&type=&page=&size=`: una página de cuentas (`content`, `page` desde 0,
+    `size` hasta 100, `totalElements`, `totalPages`), por apellido y nombre. `q` busca en el nombre,
+    el email y el DNI; `type` es `CLIENT`, `RESORT_ADMIN` o `ZOLEA`. Cada fila trae `type`,
+    `active` y `managedResort` (`idResort`, `name`, `active`, o `null`).
+  - `GET /api/accounts/{id}`: lo mismo más `phone` y `bookingCount`. Las acciones responden la
+    cuenta como quedó, con esta forma.
+  - `PATCH /api/accounts/{id}/inactive` y `/active`: desactiva y reactiva. Las cuentas no se borran.
+  - `PUT /api/accounts/{id}/password` con `{ "password": "..." }`: le pone una contraseña
+    provisoria. Responde `204`; vacía, `400` con `campos.password`.
+  - `PUT /api/accounts/{id}/managed-resort` con `{ "idResort": 3 }`: la hace ADMIN de ese
+    balneario, que ve en Mi balneario. `DELETE` en la misma ruta se lo quita y la vuelve cliente.
+  - La cuenta de Zolea no se desactiva ni se cambia el rol a sí misma: `400` con el motivo.
+  - **Mi balneario** (`/api/resorts/my`) busca el balneario por el que la cuenta tiene asignado, no
+    por el `adminEmail` del balneario: así un balneario puede tener más de un administrador.
+  Esa cuenta maneja el catálogo, los balnearios y los usuarios, y nada más: el panel le sigue
+  respondiendo `403`.
 - En el frontend, la cuenta de Zolea se reconoce por `/me` con `role: ADMIN` e `idManagedResort`
-  vacío. Al ingresar va directo a `/admin/amenities`, su barra lateral tiene el catálogo y
-  Balnearios, y cualquier otra pantalla de `/admin` le muestra la página 403. El administrador de un
-  balneario, en esas dos, ve la página 403 (`adminAreaGuard`).
+  vacío. Al ingresar va directo a `/admin/amenities`, su barra lateral tiene el catálogo,
+  Balnearios y Usuarios, y cualquier otra pantalla de `/admin` le muestra la página 403. El
+  administrador de un balneario, en esas tres, ve la página 403 (`adminAreaGuard`).
 - Un administrador **no reserva por `POST /api/bookings`**, ni a su nombre: usa la de mostrador. Y
   por `GET /api/clients/{id}`, `PUT /api/clients/{id}` y `GET /api/bookings/client/{id}` solo llega
   a **su propio** perfil: a sus clientes los ve en `GET /api/clients`.
@@ -208,11 +232,19 @@ GET /api/resorts?q=mar&from=2027-01-15&to=2027-01-17&type=TENT&maxPrice=20000&am
 | `type` | Una unidad `TENT` o `UMBRELLA` |
 | `maxPrice` | Una unidad con precio diario hasta ese valor, incluido |
 | `amenityIds` | Los que tienen **todos** esos servicios: `amenityIds=1,2` o `amenityIds=1&amenityIds=2` |
+| `minRating` | Los que tienen ese promedio o más, de 1 a 5 (`minRating=4.5`) |
+| `stars` | Los de esas estrellas exactas, de 1 a 5: un promedio de 4,0 a 4,9 cuenta como 4 |
+| `sort=rating` | No saca a nadie: ordena por promedio, de mayor a menor; a igual promedio, el de más reseñas. Los que no tienen reseñas van al final |
 
 Con cualquier filtro aparecen solo los balnearios que tienen **al menos una unidad** no bloqueada
 que cumpla el tipo y el precio y, si vinieron fechas, esté libre en esas fechas. Cuando se buscó
 con fechas, `availableUnits` dice cuántas unidades cumplen; sin fechas es `null`, igual que en
 `GET /api/resorts/{id}`.
+
+El puntaje y el orden (#73) se aplican sobre ese resultado, con el promedio que trae cada balneario
+en `averageRating`, con un decimal: es el mismo número que muestra la tarjeta. Un balneario sin
+reseñas no pasa `minRating` ni `stars`. Un `minRating` o unas `stars` fuera de 1 a 5, o un `sort` que
+no es `rating`, responden `400` con el motivo.
 
 En la ficha, el plano marca además las unidades **ocupadas** en las fechas elegidas:
 
@@ -428,6 +460,32 @@ PUT /api/resorts/my/plan
   del balneario o viene dos veces, si una posición se sale de la grilla, si trae la columna sin la
   fila, o si la unidad está dada de baja.
 - El balneario sale de la sesión: un cliente recibe `403`, y la cuenta de Zolea también.
+
+### Fotos del balneario (administrador)
+
+El administrador sube, ordena y borra las fotos de **su** balneario, que sale de la sesión:
+
+```
+POST   /api/resorts/my/photos          multipart, una o varias en la parte "files"  → 201 [fotos]
+PUT    /api/resorts/my/photos/order    { "photoIds": [12, 10, 11] }                 → 200 [fotos]
+DELETE /api/resorts/my/photos/{id}                                                 → 204
+GET    /api/resorts/{id}/photos/{photoId}                          (público, la imagen)
+```
+
+- Van **jpg, png o webp, de hasta 5 MB** cada una, y el balneario tiene **hasta 10**. El tipo se
+  mira en el archivo, no en la extensión. Si una no sirve, no se guarda ninguna y responde `400`
+  con cuál y por qué (««playa.gif» no es una foto jpg, png o webp.»). Conviene revisarlas antes de
+  mandarlas, para decirle al administrador cuáles no van sin perder las que sí.
+- Subir y ordenar devuelven **todas** las fotos del balneario, en su orden: `[{ idPhoto, url }]`.
+- El orden lleva todas las fotos, cada una una vez; si falta, sobra o se repite una, `400` (pasa si
+  se subió o se borró una en otra pestaña: volvé a traer el balneario).
+- Borrar una foto de otro balneario, o una que ya no está, responde `404`.
+- Una cuenta que no es administrador de un balneario recibe `403`; la cuenta de Zolea también.
+
+Cada balneario (`GET /api/resorts`, `GET /api/resorts/{id}` y `GET /api/resorts/my`) trae `photos`,
+en su orden, y la **primera es la portada**: `coverPhotoUrl` es su `url`. Sin fotos, `photos` viene
+vacía y `coverPhotoUrl` sigue siendo la dirección que el balneario tenía cargada. La `url` es
+completa y pública, con caché larga: se pone tal cual en un `<img>`, que no manda el token.
 
 ### Detalles que ahorran errores
 

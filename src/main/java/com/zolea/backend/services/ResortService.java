@@ -7,6 +7,7 @@ import com.zolea.backend.dtos.resort.*;
 import com.zolea.backend.exceptions.booking.InvalidBookingRangeException;
 import com.zolea.backend.exceptions.client.ClientDataTakenException;
 import com.zolea.backend.exceptions.resort.ResortInvalidRegisterException;
+import com.zolea.backend.exceptions.resort.InvalidResortSearchException;
 import com.zolea.backend.exceptions.resort.ResortNotFoundException;
 import com.zolea.backend.models.Amenity;
 import com.zolea.backend.models.Booking;
@@ -40,6 +41,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -65,6 +67,7 @@ public class ResortService {
     private final BookingRepository bookingRepository;
     private final ClientRepository clientRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ResortPhotoService photoService;
     private final Clock clock;
 
     /**
@@ -76,9 +79,11 @@ public class ResortService {
      */
     public List<ResortResponse> getAll() {
         List<Resort> resorts = resortRepository.findByIsActiveTrue();
-        Map<Long, ResortRating> ratings = ratingsOf(resorts.stream().map(Resort::getIdResort).toList());
+        List<Long> ids = resorts.stream().map(Resort::getIdResort).toList();
+        Map<Long, ResortRating> ratings = ratingsOf(ids);
+        Map<Long, List<ResortPhotoResponse>> photos = photoService.photosByResort(ids);
         return resorts.stream()
-                .map(r -> mapToResponse(r, ratings.get(r.getIdResort())))
+                .map(r -> mapToResponse(r, ratings.get(r.getIdResort()), photos.get(r.getIdResort()), null))
                 .toList();
     }
 
@@ -98,9 +103,56 @@ public class ResortService {
      */
     public List<ResortResponse> search(ResortSearch search) {
         validateDates(search.from(), search.to(), false);
-        if (search.isEmpty()) {
-            return getAll();
+        validateRating(search);
+        List<ResortResponse> found = search.isEmpty() ? getAll() : searchUnits(search);
+        return byRating(found, search);
+    }
+
+    /**
+     * El puntaje y el orden de la búsqueda (#73), sobre lo que ya pasó los demás filtros. Se mira el
+     * promedio que muestra la tarjeta, con un decimal: así «4 o más» deja lo que se ve como 4,0 o
+     * más, y las estrellas exactas van de 4,0 a 4,9.
+     */
+    private static List<ResortResponse> byRating(List<ResortResponse> resorts, ResortSearch search) {
+        if (!search.hasRatingFilter() && !search.sortsByRating()) {
+            return resorts;
         }
+        var stream = resorts.stream();
+        if (search.minRating() != null) {
+            stream = stream.filter(r -> r.averageRating() != null
+                    && r.averageRating().compareTo(search.minRating()) >= 0);
+        }
+        if (search.stars() != null) {
+            stream = stream.filter(r -> r.averageRating() != null
+                    && r.averageRating().intValue() == search.stars());
+        }
+        if (search.sortsByRating()) {
+            // Los que no tienen reseñas, al final; a igual promedio, el que tiene más reseñas.
+            stream = stream.sorted(Comparator
+                    .comparing(ResortResponse::averageRating, Comparator.nullsLast(Comparator.reverseOrder()))
+                    .thenComparing(ResortResponse::reviewCount, Comparator.reverseOrder()));
+        }
+        return stream.toList();
+    }
+
+    /** El puntaje va de 1 a 5, las estrellas son enteras y el único orden es por puntaje. */
+    private static void validateRating(ResortSearch search) {
+        BigDecimal min = search.minRating();
+        if (min != null && (min.compareTo(BigDecimal.ONE) < 0 || min.compareTo(BigDecimal.valueOf(5)) > 0)) {
+            throw new InvalidResortSearchException("El minRating va de 1 a 5: llegó " + min.toPlainString() + ".");
+        }
+        Integer stars = search.stars();
+        if (stars != null && (stars < 1 || stars > 5)) {
+            throw new InvalidResortSearchException("Las stars van de 1 a 5: llegó " + stars + ".");
+        }
+        if (search.sort() != null && !search.sortsByRating()) {
+            throw new InvalidResortSearchException(
+                    "El sort solo puede ser rating, o no mandarse: llegó «" + search.sort() + "».");
+        }
+    }
+
+    /** Los balnearios con al menos una unidad que cumple los filtros de la búsqueda. */
+    private List<ResortResponse> searchUnits(ResortSearch search) {
 
         Map<Long, Long> unitsByResort = rentalUnitRepository.countMatchingUnitsByResort(
                         search.q() == null ? null : likePattern(search.q()),
@@ -120,8 +172,9 @@ public class ResortService {
         Map<Long, Resort> resorts = resortRepository.findAllById(ids).stream()
                 .collect(Collectors.toMap(Resort::getIdResort, Function.identity()));
         Map<Long, ResortRating> ratings = ratingsOf(ids);
+        Map<Long, List<ResortPhotoResponse>> photos = photoService.photosByResort(ids);
         return ids.stream()
-                .map(id -> mapToResponse(resorts.get(id), ratings.get(id),
+                .map(id -> mapToResponse(resorts.get(id), ratings.get(id), photos.get(id),
                         search.hasDates() ? unitsByResort.get(id) : null))
                 .toList();
     }
@@ -342,15 +395,26 @@ public class ResortService {
         }
     }
 
-    public ResortResponse getMyResort(String adminEmail) {
-        return mapToResponse(resortRepository.findByAdminEmail(adminEmail)
-                .orElseThrow(() -> new ResortNotFoundException("No resort found for this admin")));
+    /**
+     * El balneario que tiene asignado el administrador. Antes se buscaba por el {@code adminEmail}
+     * del balneario; desde #72 la cuenta de Zolea asigna balnearios a cuentas, y un balneario puede
+     * tener más de un administrador, así que manda la asignación.
+     *
+     * @param idManagedResort el balneario del principal; nulo para la cuenta de Zolea, que no tiene.
+     */
+    public ResortResponse getMyResort(Long idManagedResort) {
+        return mapToResponse(findManagedResort(idManagedResort));
+    }
+
+    private Resort findManagedResort(Long idManagedResort) {
+        return Optional.ofNullable(idManagedResort)
+                .flatMap(resortRepository::findById)
+                .orElseThrow(() -> new ResortNotFoundException("No resort found for this admin"));
     }
 
     @Transactional
-    public ResortResponse updateMyResort(String adminEmail, ResortRequest request) {
-        Resort resort = resortRepository.findByAdminEmail(adminEmail)
-                .orElseThrow(() -> new ResortNotFoundException("No resort found for this admin"));
+    public ResortResponse updateMyResort(Long idManagedResort, ResortRequest request) {
+        Resort resort = findManagedResort(idManagedResort);
 
         // El adminEmail NO se toca acá a propósito: este endpoint es "editar mi balneario", y
         // cambiarse el email de administrador por esta vía sería cambiar de dueño.
@@ -358,10 +422,14 @@ public class ResortService {
         applyChanges(resort, request);
         resort.setAdminEmail(emailOriginal);
 
-        // Mi balneario manda siempre el formulario entero: una descripción o una foto vacías son las
-        // que el administrador borró, no las que faltan. El PUT con el id sigue conservándolas.
+        // Mi balneario manda siempre el formulario entero: una descripción vacía es la que el
+        // administrador borró, no la que falta. El PUT con el id sigue conservándola.
         resort.setDescription(blankToNull(request.description()));
-        resort.setCoverPhotoUrl(blankToNull(request.coverPhotoUrl()));
+        // La dirección de la portada, en cambio, ya no está en el formulario: desde que las fotos se
+        // suben (GH-67), sin el campo queda la que había, y vacía se sigue borrando.
+        if (request.coverPhotoUrl() != null) {
+            resort.setCoverPhotoUrl(blankToNull(request.coverPhotoUrl()));
+        }
 
         return mapToResponse(resortRepository.save(resort));
     }
@@ -489,17 +557,19 @@ public class ResortService {
     }
 
     private ResortResponse mapToResponse(Resort r) {
-        return mapToResponse(r, ratingsOf(List.of(r.getIdResort())).get(r.getIdResort()));
-    }
-
-    private ResortResponse mapToResponse(Resort r, ResortRating rating) {
-        return mapToResponse(r, rating, null);
+        return mapToResponse(r, ratingsOf(List.of(r.getIdResort())).get(r.getIdResort()),
+                photoService.photosOf(r.getIdResort()), null);
     }
 
     // MAPPER interno: Se encarga de transformar las listas anidadas de Resort a DTOs de Amenity y RentalUnit.
     // Las unidades dadas de baja no van: la ficha y el plano ya no las ofrecen (RF32). El administrador
     // las ve en GET /api/rental-units.
-    private ResortResponse mapToResponse(Resort r, ResortRating rating, Long availableUnits) {
+    // La portada es la primera foto subida; sin fotos, la dirección que el balneario ya tenía (GH-67).
+    private ResortResponse mapToResponse(Resort r, ResortRating rating, List<ResortPhotoResponse> photos,
+                                         Long availableUnits) {
+        List<ResortPhotoResponse> photoList = photos == null ? List.of() : photos;
+        String cover = photoList.isEmpty() ? r.getCoverPhotoUrl() : photoList.get(0).url();
+
         List<AmenityResponse> amenities = (r.getAmenities() != null) ? r.getAmenities().stream()
                                                                        .map(a -> new AmenityResponse(a.getIdAmenity(), a.getName()))
                                                                        .toList() : List.of();
@@ -513,7 +583,8 @@ public class ResortService {
                 r.getIdResort(),
                 r.getName(),
                 r.getLocation(),
-                r.getCoverPhotoUrl(),
+                cover,
+                photoList,
                 r.getDescription(),
                 r.isActive(),
                 amenities,

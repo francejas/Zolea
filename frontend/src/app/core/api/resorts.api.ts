@@ -6,6 +6,7 @@ import {
   Resort,
   ResortActionResponse,
   ResortFilters,
+  ResortPhoto,
   ResortRegistrationRequest,
   ResortRequest,
   ResortSummary,
@@ -66,6 +67,26 @@ export class ResortsApi {
     return this.http.put<ResortActionResponse>(`${this.apiUrl}/${id}/active`, {});
   }
 
+  /**
+   * Suma fotos al final del balneario del administrador: jpg, png o webp, de hasta 5 MB, hasta 10
+   * en total. Si una no sirve no se guarda ninguna (400, con cuál y por qué). Devuelve todas.
+   */
+  uploadPhotos(files: File[]): Observable<ResortPhoto[]> {
+    const body = new FormData();
+    files.forEach((file) => body.append('files', file, file.name));
+    return this.http.post<ResortPhoto[]>(`${this.apiUrl}/my/photos`, body);
+  }
+
+  /** El orden nuevo: todas las fotos, cada una una vez. La primera es la portada. */
+  orderPhotos(photoIds: number[]): Observable<ResortPhoto[]> {
+    return this.http.put<ResortPhoto[]>(`${this.apiUrl}/my/photos/order`, { photoIds });
+  }
+
+  /** Borra una foto del balneario del administrador. 404 si ya no está. */
+  deletePhoto(photoId: number): Observable<void> {
+    return this.http.delete<void>(`${this.apiUrl}/my/photos/${photoId}`);
+  }
+
   /** Los `idRentalUnit` reservados en esas fechas, contando los dos extremos. */
   occupiedUnits(id: number | string, from: string, to: string): Observable<number[]> {
     return this.http.get<number[]>(`${this.apiUrl}/${id}/occupied-units`, {
@@ -82,5 +103,8 @@ function toParams(filters: ResortFilters): HttpParams {
   if (filters.type) params = params.set('type', filters.type);
   if (filters.maxPrice != null) params = params.set('maxPrice', filters.maxPrice);
   if (filters.amenityIds?.length) params = params.set('amenityIds', filters.amenityIds.join(','));
+  if (filters.minRating != null) params = params.set('minRating', filters.minRating);
+  if (filters.stars != null) params = params.set('stars', filters.stars);
+  if (filters.sort) params = params.set('sort', filters.sort);
   return params;
 }
