@@ -66,6 +66,14 @@ describe('PlanDesigner', () => {
     target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
 
   beforeEach(() => {
+    // jsdom no trae los métodos de <dialog>. Sin esto, la prueba de salir con cambios dependía de
+    // que otro archivo de pruebas los hubiera agregado antes en el mismo proceso.
+    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
     api = { list: vi.fn(), savePlan: vi.fn() };
     TestBed.configureTestingModule({
       imports: [PlanDesigner],
