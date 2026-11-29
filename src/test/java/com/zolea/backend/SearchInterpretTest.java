@@ -2,7 +2,6 @@ package com.zolea.backend;
 
 import com.zolea.backend.ai.AmenityOption;
 import com.zolea.backend.ai.InterpretedSearch;
-import com.zolea.backend.config.TimeConfig;
 import com.zolea.backend.models.Amenity;
 import com.zolea.backend.repositories.AmenityRepository;
 import com.zolea.backend.support.FakeAiAssistant;
@@ -11,18 +10,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.math.BigDecimal;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,14 +30,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>La IA de mentira devuelve lo que cada prueba le carga, como lo devolvería Gemini, y la prueba
  * mira que el backend revise cada valor: lo que no sirve se descarta y lo demás se devuelve igual.
- * Hoy es el sábado 10 de enero de 2026, a las 10 de la mañana en Buenos Aires.
+ * Las fechas se arman a partir de hoy, con el reloj de la aplicación.
  */
 @AutoConfigureMockMvc
-@Import({FakeAiAssistant.Config.class, SearchInterpretTest.FixedClock.class})
 @DisplayName("Búsqueda con una frase — POST /api/resorts/search/interpret")
 class SearchInterpretTest extends IntegrationTest {
-
-    private static final LocalDate TODAY = LocalDate.of(2026, 1, 10);
 
     @Autowired private MockMvc mockMvc;
     @Autowired private FakeAiAssistant ai;
@@ -68,6 +57,11 @@ class SearchInterpretTest extends IntegrationTest {
                 .content("{\"text\": \"" + text + "\"}"));
     }
 
+    /** Hoy más tantos días, AAAA-MM-DD. */
+    private String day(int days) {
+        return today().plusDays(days).toString();
+    }
+
     private static InterpretedSearch search(String q, String from, String to, String type, String maxPrice,
                                             List<Long> amenityIds, String minRating) {
         return new InterpretedSearch(q, from, to, type, maxPrice == null ? null : new BigDecimal(maxPrice),
@@ -77,14 +71,14 @@ class SearchInterpretTest extends IntegrationTest {
     @Test
     @DisplayName("una interpretación válida vuelve como filtros, sin sesión")
     void valid_returnsFilters() throws Exception {
-        ai.willInterpret(search("Mar del Plata", "2026-01-17", "2026-01-18", "TENT", "30000",
+        ai.willInterpret(search("Mar del Plata", day(7), day(8), "TENT", "30000",
                 List.of(pool.getIdAmenity()), "4"));
 
         interpret("carpa en Mar del Plata el finde que viene, con pileta, hasta 30 mil, bien puntuado")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.q").value("Mar del Plata"))
-                .andExpect(jsonPath("$.from").value("2026-01-17"))
-                .andExpect(jsonPath("$.to").value("2026-01-18"))
+                .andExpect(jsonPath("$.from").value(day(7)))
+                .andExpect(jsonPath("$.to").value(day(8)))
                 .andExpect(jsonPath("$.type").value("TENT"))
                 .andExpect(jsonPath("$.maxPrice").value(30000))
                 .andExpect(jsonPath("$.amenityIds", contains(pool.getIdAmenity().intValue())))
@@ -101,7 +95,7 @@ class SearchInterpretTest extends IntegrationTest {
         assertThat(ai.searchRequests).hasSize(1);
         FakeAiAssistant.SearchRequest request = ai.searchRequests.getFirst();
         assertThat(request.text()).isEqualTo("algo tranquilo");
-        assertThat(request.today()).isEqualTo(TODAY);
+        assertThat(request.today()).isEqualTo(today());
         assertThat(request.amenities()).contains(new AmenityOption(pool.getIdAmenity(), "Pileta"));
     }
 
@@ -121,7 +115,7 @@ class SearchInterpretTest extends IntegrationTest {
     @Test
     @DisplayName("fechas pasadas se descartan, y el resto vuelve igual")
     void pastDates_discarded() throws Exception {
-        ai.willInterpret(search("Necochea", "2026-01-03", "2026-01-04", "UMBRELLA", null, List.of(), null));
+        ai.willInterpret(search("Necochea", day(-7), day(-6), "UMBRELLA", null, List.of(), null));
 
         interpret("sombrilla en Necochea el finde pasado")
                 .andExpect(status().isOk())
@@ -134,26 +128,26 @@ class SearchInterpretTest extends IntegrationTest {
     @Test
     @DisplayName("hoy todavía vale como primer día")
     void today_isKept() throws Exception {
-        ai.willInterpret(search(null, "2026-01-10", "2026-01-10", null, null, List.of(), null));
+        ai.willInterpret(search(null, day(0), day(0), null, null, List.of(), null));
 
         interpret("hoy mismo")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.from").value("2026-01-10"))
-                .andExpect(jsonPath("$.to").value("2026-01-10"));
+                .andExpect(jsonPath("$.from").value(day(0)))
+                .andExpect(jsonPath("$.to").value(day(0)));
     }
 
     @Test
     @DisplayName("fechas que no existen, una sola fecha o la salida antes de la llegada se descartan las dos")
     void invalidDates_discarded() throws Exception {
-        ai.willInterpret(search(null, "2026-02-30", "2026-03-01", null, null, List.of(), null));
+        ai.willInterpret(search(null, (today().getYear() + 1) + "-02-30", (today().getYear() + 1) + "-03-01", null, null, List.of(), null));
         interpret("el 30 de febrero").andExpect(jsonPath("$.from").value(nullValue()))
                 .andExpect(jsonPath("$.to").value(nullValue()));
 
-        ai.willInterpret(search(null, "2026-01-20", null, null, null, List.of(), null));
+        ai.willInterpret(search(null, day(10), null, null, null, List.of(), null));
         interpret("desde el 20").andExpect(jsonPath("$.from").value(nullValue()))
                 .andExpect(jsonPath("$.to").value(nullValue()));
 
-        ai.willInterpret(search(null, "2026-01-20", "2026-01-15", null, null, List.of(), null));
+        ai.willInterpret(search(null, day(10), day(5), null, null, List.of(), null));
         interpret("del 20 al 15").andExpect(jsonPath("$.from").value(nullValue()))
                 .andExpect(jsonPath("$.to").value(nullValue()));
     }
@@ -213,15 +207,5 @@ class SearchInterpretTest extends IntegrationTest {
                 .andExpect(status().isBadRequest());
 
         assertThat(ai.searchRequests).isEmpty();
-    }
-
-    /** Sábado 10 de enero de 2026, 10 de la mañana en Buenos Aires. */
-    @TestConfiguration
-    static class FixedClock {
-        @Bean
-        @Primary
-        Clock fixedClock() {
-            return Clock.fixed(Instant.parse("2026-01-10T13:00:00Z"), TimeConfig.RESORT_ZONE);
-        }
     }
 }

@@ -13,7 +13,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,7 +28,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  * confirmar: sin confirmación no hay aviso. Por eso lo que arma queda en la base y se borra al
  * terminar, como en {@link ConcurrentBookingTest}.
  */
-@Import(FakeAiAssistant.Config.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @DisplayName("Resumen de las reseñas — se genera después de confirmar la reseña")
 class ReviewSummaryAfterCommitTest extends IntegrationTest {

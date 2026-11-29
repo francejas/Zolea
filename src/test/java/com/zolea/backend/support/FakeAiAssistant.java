@@ -18,8 +18,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * Sin respuesta cargada, devuelve vacío, que es lo que hace la de verdad sin clave, sin cuota (429)
  * o con Gemini caído.
  *
- * <p>Se usa con {@code @Import(FakeAiAssistant.Config.class)}. Es la misma instancia para todas las
- * pruebas que comparten el contexto: cada una llama a {@link #reset()} antes de empezar.
+ * <p>La importa {@link IntegrationTest}, así que está en todas las pruebas de integración. Es la
+ * misma instancia para todas las que comparten el contexto: las que la usan llaman a
+ * {@link #reset()} antes de empezar.
  */
 public class FakeAiAssistant implements AiAssistant {
 
