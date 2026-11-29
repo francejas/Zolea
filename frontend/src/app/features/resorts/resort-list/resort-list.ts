@@ -10,8 +10,9 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { form, FormField, min, submit, validate } from '@angular/forms/signals';
+import { form, FormField, maxLength, min, submit, validate } from '@angular/forms/signals';
 import { Params, Router } from '@angular/router';
 import {
   LucideCheck,
@@ -21,22 +22,26 @@ import {
   LucideSlidersHorizontal,
   LucideTent,
   LucideUmbrella,
+  LucideWandSparkles,
   LucideX,
 } from '@lucide/angular';
-import { catchError, map, of, switchMap, tap } from 'rxjs';
+import { catchError, firstValueFrom, map, of, switchMap, tap } from 'rxjs';
 import { AmenitiesApi } from '../../../core/api/amenities.api';
 import {
   Amenity,
   Resort,
   ResortFilters,
   ResortSort,
+  SearchInterpretation,
   UnitType,
 } from '../../../core/api/resort.models';
 import { ResortsApi } from '../../../core/api/resorts.api';
+import { toFieldErrors, toUserMessage } from '../../../core/errors/error-message';
 import { amenityIcon } from '../../../shared/utils/amenity-icons';
 import { validRange } from '../../../shared/utils/days';
 import { dayRange, money, UNIT_TYPE_LABEL } from '../../../shared/utils/format';
 import { ZResortCard } from '../../../shared/resort-card/z-resort-card';
+import { ZAlert } from '../../../shared/z-alert/z-alert';
 import { ZDateRange } from '../../../shared/z-date-range/z-date-range';
 import { ZEmpty } from '../../../shared/z-empty/z-empty';
 import { ZField } from '../../../shared/z-field/z-field';
@@ -60,6 +65,19 @@ const MIN_RATINGS: readonly number[] = [4.5, 4, 3];
 const STARS: readonly number[] = [5, 4, 3, 2, 1];
 
 /** «4,5 o más», con la coma de acá. */
+/** El largo máximo de la frase de «Contanos qué buscás», como en el backend (GH-69). */
+const MAX_ASK = 200;
+
+/** Lo que se muestra cuando la IA no arma la búsqueda: se sigue con los filtros de siempre. */
+const ASK_FAILED = 'No pudimos armar la búsqueda con tu frase. Usá los filtros de abajo.';
+
+/**
+ * El puntaje de la frase, llevado a una de las opciones de «Puntaje»: la más alta que no pasa lo
+ * pedido («más de 4,2» queda en «4 o más»). Debajo de la más baja, no filtra.
+ */
+const toMinRatingOption = (value: number | null): number | null =>
+  value === null ? null : (MIN_RATINGS.find((option) => option <= value) ?? null);
+
 const minRatingLabel = (value: number) => `${String(value).replace('.', ',')} o más`;
 const starsLabel = (value: number) => (value === 1 ? '1 estrella' : `${value} estrellas`);
 
@@ -127,6 +145,9 @@ const sameFilters = (a: UrlFilters, b: UrlFilters) =>
  *
  * Desde 1024 px los filtros son una barra, con los servicios en un panel que abre su botón, y los
  * puestos se ven abajo como chips. Más chico, van en «Más filtros», como siempre.
+ *
+ * En el hero también está «Contanos qué buscás» (GH-69): una frase que la IA convierte en esos
+ * mismos filtros, que quedan a la vista para corregirlos. Sin IA, avisa y se sigue con los filtros.
  */
 @Component({
   imports: [
@@ -138,7 +159,9 @@ const sameFilters = (a: UrlFilters, b: UrlFilters) =>
     LucideSlidersHorizontal,
     LucideTent,
     LucideUmbrella,
+    LucideWandSparkles,
     LucideX,
+    ZAlert,
     ZDateRange,
     ZEmpty,
     ZField,
@@ -162,6 +185,7 @@ export class ResortList {
   private servicesToggle = viewChild<ElementRef<HTMLButtonElement>>('servicesToggle');
   private chipList = viewChild<ElementRef<HTMLElement>>('chipList');
   private resultsCount = viewChild<ElementRef<HTMLElement>>('resultsCount');
+  private askInput = viewChild<ElementRef<HTMLInputElement>>('askInput');
   private injector = inject(Injector);
 
   protected readonly amenityIcon = amenityIcon;
@@ -196,6 +220,18 @@ export class ResortList {
   readonly filtersOpen = signal(false);
   /** El panel de servicios de la barra de la computadora. En el celular se ven siempre. */
   readonly servicesOpen = signal(false);
+
+  /** La frase de «Contanos qué buscás» (GH-69): la IA la convierte en los filtros de abajo. */
+  private readonly askDraft = signal({ text: '' });
+  protected readonly askForm = form(this.askDraft, (path) => {
+    // `required` deja pasar un texto de solo espacios: se mira con trim.
+    validate(path.text, ({ value }) =>
+      value().trim() ? null : { kind: 'required', message: 'Contanos qué buscás.' },
+    );
+    maxLength(path.text, MAX_ASK, { message: `Hasta ${MAX_ASK} caracteres.` });
+  });
+  /** Cómo terminó la última frase: los filtros quedaron puestos, o hubo que seguir sin la IA. */
+  protected readonly askResult = signal<{ ok: boolean; message: string } | null>(null);
 
   /** Cada vez que sube, se vuelve a pedir la lista: es lo que hace Reintentar. */
   private readonly attempt = signal(0);
@@ -521,9 +557,68 @@ export class ResortList {
     );
   }
 
+  /**
+   * «Armar la búsqueda» (GH-69): un solo pedido al enviar, nunca mientras se escribe. Lo que vuelve
+   * reemplaza los filtros y el buscador, y queda a la vista para corregirlo. Si la IA no responde,
+   * un aviso y los filtros de siempre (en el celular, se abren).
+   */
+  protected onAsk(event: Event): void {
+    event.preventDefault();
+    if (this.askForm().submitting()) return;
+    this.askResult.set(null);
+    void submit(this.askForm, async () => {
+      try {
+        const found = await firstValueFrom(
+          this.resortsApi.interpretSearch(this.askForm.text().value().trim()),
+        );
+        await this.applyInterpretation(found);
+        this.askResult.set({
+          ok: true,
+          message: 'Completamos los filtros con tu frase. Revisalos y corregí lo que haga falta.',
+        });
+        this.showResults();
+        return;
+      } catch (error) {
+        const err = error as HttpErrorResponse;
+        // Un 400 es de la frase (en blanco o muy larga): va debajo del campo.
+        if (err.status === 400) {
+          const fieldErrors = toFieldErrors(this.askForm, err);
+          return fieldErrors.length > 0
+            ? fieldErrors
+            : [{ fieldTree: this.askForm.text, kind: 'server', message: toUserMessage(err) }];
+        }
+        this.askResult.set({ ok: false, message: ASK_FAILED });
+        this.filtersOpen.set(true);
+        return;
+      }
+    }).then(() => {
+      if (this.askForm.text().errors().length > 0) this.askInput()?.nativeElement.focus();
+    });
+  }
+
+  /** Los filtros de la frase, en la dirección; el balneario o la ciudad, en el buscador. */
+  private async applyInterpretation(found: SearchInterpretation): Promise<void> {
+    this.searchTerm.set(found.q ?? '');
+    this.servicesOpen.set(false);
+    await this.router.navigate(['/'], {
+      queryParams: toQueryParams({
+        from: found.from,
+        to: found.to,
+        types: found.type ? [found.type] : [],
+        maxPrice: found.maxPrice,
+        amenityIds: found.amenityIds ?? [],
+        minRating: toMinRatingOption(found.minRating),
+        stars: null,
+        // El orden no lo dice una frase: queda el que estaba.
+        sort: this.urlFilters().sort,
+      }),
+    });
+  }
+
   /** «Buscar»: lleva los filtros a la dirección, que es la que vuelve a pedir la lista. */
   protected onSubmit(event: Event): void {
     event.preventDefault();
+    this.askResult.set(null);
     void submit(this.filterForm, async () => {
       this.filtersOpen.set(false);
       this.servicesOpen.set(false);
@@ -547,6 +642,7 @@ export class ResortList {
   /** Saca todos los filtros y el texto del buscador: vuelve la Portada de siempre. */
   clearFilters(): void {
     this.searchTerm.set('');
+    this.askResult.set(null);
     this.draft.set({ ...EMPTY_DRAFT });
     this.filterForm().reset();
     void this.router.navigate(['/']);

@@ -90,6 +90,29 @@
   margin-top: calc(-1 * var(--space-2));
 }
 
+/* «Contanos qué buscás» (GH-69): debajo del buscador y más liviano que él, sobre el mismo cielo. La
+   línea punteada lo separa: es otra forma de llegar a los mismos filtros, no un paso más. */
+.hero__ask {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px dashed var(--color-line-strong);
+}
+
+.hero__ask .z-field__hint {
+  color: var(--color-ink-soft);
+}
+
+.hero__ask-row {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.hero__ask-submit {
+  height: var(--control);
+  border-radius: var(--radius-m);
+}
+
 .hero-steps {
   display: flex;
   flex-wrap: wrap;
@@ -299,6 +322,10 @@
   .hero__submit {
     height: 60px;
     padding-inline: var(--space-6);
+  }
+
+  .hero__ask-row {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 
   .hero-steps {
