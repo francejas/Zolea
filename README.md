@@ -85,6 +85,7 @@ para el catálogo de servicios y el alta de balnearios.
 - Ingreso al balneario con **código QR** generado automáticamente por huésped
 - Panel personal con reservas activas, próximas e historial completo
 - Visualización del estado de cada reserva (pendiente, confirmada, cancelada)
+- **Resumen de las reseñas** en la ficha («Lo que dicen los clientes») y **búsqueda con una frase** en la portada, con la IA de Gemini (ver [IA con Gemini](#6-opcional-ia-con-gemini))
 
 ### Para administradores
 - **Dashboard** con métricas en tiempo real: reservas del día, unidades libres, ingresos del mes
@@ -216,6 +217,7 @@ http://localhost:8080/swagger-ui/index.html
 | `GET` | `/api/resorts` | — | Listar balnearios; con filtros, los que tienen lugar (`q`, `from`, `to`, `type`, `maxPrice`, `amenityIds`) |
 | `GET` | `/api/resorts/{id}` | — | Detalle + unidades del balneario |
 | `GET` | `/api/resorts/{id}/occupied-units` | — | Unidades ocupadas entre `from` y `to` |
+| `POST` | `/api/resorts/search/interpret` | — | Los filtros de `GET /api/resorts` que salen de una frase, con la IA. `503` si la IA no está disponible |
 | `GET` | `/api/resorts/my` | ADMIN | Mi balneario |
 | `PUT` | `/api/resorts/my` | ADMIN | Actualizar datos del balneario |
 | `PUT` | `/api/resorts/my/plan` | ADMIN | Guardar el plano: la casilla de cada unidad en la grilla |
@@ -300,6 +302,9 @@ FRONTEND_URL=http://localhost:4200
 
 # JWT — usá una clave larga y aleatoria en producción
 JWT_SECRET=tu_clave_secreta_muy_larga_aqui
+
+# Gemini (opcional) — sin clave, la app anda igual, sin el resumen ni la búsqueda con una frase
+GEMINI_API_KEY=
 ```
 
 ### 3. Levantar el backend con Docker
@@ -354,6 +359,46 @@ ngrok http 8080
 # Copiá la URL HTTPS generada → pegála en NGROK_BASE_URL del .env
 # Reiniciá el backend: docker-compose restart backend
 ```
+
+### 6. (Opcional) IA con Gemini
+
+El resumen de las reseñas de la ficha («Lo que dicen los clientes») y la búsqueda con una frase de
+la portada («Contanos qué buscás») usan la API de Gemini, en su nivel gratuito. Sin clave, la
+aplicación anda igual: la ficha no muestra el resumen y la portada avisa y sigue con los filtros.
+
+1. Entrá a [Google AI Studio](https://aistudio.google.com/apikey) con una cuenta de Google y
+   aceptá los términos.
+2. Tocá **Create API key** (Crear clave de API). Si te pide un proyecto, creá uno nuevo o elegí uno
+   tuyo. No hace falta cargar una tarjeta: el nivel gratuito alcanza.
+3. Copiá la clave y pegala en el `.env` de la raíz: `GEMINI_API_KEY=la-clave`. La clave no se
+   commitea ni se comparte.
+4. Reiniciá el backend. En el log ya no aparece «La IA está apagada».
+
+Para comprobar las dos funciones:
+
+- **Búsqueda con una frase:** en la portada, escribí en «Contanos qué buscás» algo como «carpa en
+  Mar del Plata el finde que viene, con pileta» y tocá «Armar la búsqueda». Los filtros se completan
+  solos (fechas, tipo, servicios) y quedan a la vista para corregirlos. También se puede probar en
+  Swagger con `POST /api/resorts/search/interpret`.
+- **Resumen de las reseñas:** con un cliente, calificá una estadía terminada (o editá una reseña) y
+  abrí la ficha de ese balneario: arriba de las reseñas aparece «Lo que dicen los clientes». Se genera
+  aparte, así que puede tardar unos segundos en aparecer; recargá la ficha.
+
+Lo que hay que saber:
+
+- **Solo datos públicos.** En el nivel gratuito Google usa lo que se le manda para mejorar sus
+  productos y puede leerlo una persona. Por eso a Gemini van solo el texto y el puntaje de cada
+  reseña, la frase de la búsqueda, la fecha de hoy y el catálogo de servicios; nunca un nombre ni
+  datos de una cuenta. Cada pedido además le pide que no lo guarde (`store: false`).
+- **Límites.** Google no los publica: rondan los 15 pedidos por minuto y los 500 por día. Si se
+  acaban, la búsqueda con una frase responde `503` y el resumen queda como estaba; el cupo del día
+  vuelve a las 05:00 de Argentina.
+- **Apagarla** (por ejemplo, en una demo): `zolea.ai.enabled=false` en el `.env`, o la variable de
+  entorno `ZOLEA_AI_ENABLED=false`.
+- **El modelo** es `gemini-3.5-flash-lite` (`zolea.ai.model`). Los modelos cambian de nombre cada
+  pocos meses: si Google lo da de baja, se cambia esa propiedad. La versión de la API es
+  `zolea.ai.api-version` (`v1`); si el modelo o la salida con esquema dejaran de andar ahí, se pasa a
+  `v1beta`.
 
 ---
 
@@ -420,6 +465,10 @@ clientes ni balnearios. Cada balneario elige cuáles servicios ofrece en Mi baln
 | `NGROK_BASE_URL` | URL HTTPS pública del backend (callbacks de MercadoPago) |
 | `FRONTEND_URL` | URL del frontend, adonde vuelve el cliente después de pagar. Por defecto `http://localhost:4200`, el puerto de Angular |
 | `JWT_SECRET` | Clave para firmar JWT (mín. 32 caracteres) |
+| `GEMINI_API_KEY` | Clave de la API de Gemini, de Google AI Studio. Opcional: sin ella no hay resumen de reseñas ni búsqueda con una frase |
+| `zolea.ai.enabled` | `false` apaga la IA aunque haya clave. Por defecto `true` (también `ZOLEA_AI_ENABLED`) |
+| `zolea.ai.model` | El modelo de Gemini. Por defecto `gemini-3.5-flash-lite` |
+| `zolea.ai.api-version` | La versión de la API de Gemini. Por defecto `v1` |
 
 ---
 

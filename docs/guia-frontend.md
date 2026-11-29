@@ -128,6 +128,7 @@ a los controles del formulario.
 | **404** | No existe, **o no es tuyo**: las dos cosas responden igual, con el mismo texto | La página de error 404, «No encontramos esta página». Nunca decir de quién es |
 | **409** | Era válido al comprobarlo y dejó de serlo al guardar | Mostrar `error`: alguien se adelantó |
 | **502** | MercadoPago no respondió | Ofrecer reintentar el pago |
+| **503** | La IA no está disponible: sin clave, apagada, sin cuota o Gemini caído (solo `POST /api/resorts/search/interpret`) | Avisar y seguir con los filtros de siempre |
 
 **Desde el 26/11, lo ajeno responde como lo que no existe.** Antes, una reserva de otro respondía
 `403` y una que no existe, `404`: probando números se sabía qué reservas había. Ahora la pantalla
@@ -266,6 +267,35 @@ Un balneario **desactivado** no aparece en la portada y su ficha, `GET /api/reso
 `404` como si no existiera; su administrador lo sigue viendo con `GET /api/resorts/my`. Las unidades
 **dadas de baja** no vienen en la ficha ni cuentan en `availableUnits`.
 
+### Buscar con una frase (IA)
+
+«Contanos qué buscás», en la portada (GH-69): la persona escribe lo que busca y la IA (Gemini) lo
+convierte en los filtros de arriba. **No busca**: devuelve los filtros, la portada los pone a la
+vista para corregirlos y busca con `GET /api/resorts`, como siempre. Es público, sin token. Se pide
+**una vez al enviar**, nunca mientras se escribe: el nivel gratuito tiene pocos pedidos por día.
+
+```
+POST /api/resorts/search/interpret     { "text": "carpa en Mar del Plata el finde que viene, con pileta" }
+→ 200 { "q": "Mar del Plata", "from": "2026-12-05", "to": "2026-12-06", "type": "TENT",
+        "maxPrice": null, "amenityIds": [1], "minRating": null }
+```
+
+El backend revisa cada valor antes de devolverlo, así que se puede usar tal cual: las fechas existen,
+vienen las dos o ninguna, en orden y desde hoy (en Buenos Aires); `type` es `TENT` o `UMBRELLA`;
+`maxPrice` es un entero mayor que cero; `minRating` va de 1 a 5, con un decimal; y `amenityIds`
+tiene solo servicios del catálogo. Lo que no pasa viene en `null` (o fuera de la lista). `q` es el
+balneario o la ciudad: la portada lo pone en el buscador, que filtra lo que llegó. `minRating` puede
+no ser una de las opciones de «Puntaje» (4,5, 4 y 3): la portada usa la más alta que no lo pasa.
+
+| Caso | Respuesta |
+|---|---|
+| `text` vacío, en blanco o de más de 200 caracteres | `400` con `campos.text` |
+| La IA no respondió (sin `GEMINI_API_KEY`, `zolea.ai.enabled=false`, sin cuota o caída) | `503` «La búsqueda con una frase no está disponible ahora. Usá los filtros de abajo.» |
+
+Con un `503` la portada avisa y sigue con los filtros de siempre. Una frase repetida el mismo día
+no vuelve a la IA: el backend guarda la respuesta. A la IA van solo la frase, la fecha de hoy y el
+catálogo de servicios.
+
 ### Reservar
 
 ```
@@ -394,6 +424,15 @@ Del autor sale solo el nombre y la inicial del apellido, y `comment` es `null` s
 comentario. Cada balneario (`GET /api/resorts` y `GET /api/resorts/{id}`) trae además
 `averageRating`, el promedio con un decimal (`null` si todavía no tiene reseñas), y
 `reviewCount`.
+
+**«Lo que dicen los clientes»** (GH-69): cada balneario trae también `reviewSummary`, dos o tres
+frases con lo que destacan y lo que critican las reseñas, escritas por la IA (Gemini). Es `null`
+si todavía no hay. La ficha lo muestra arriba de las reseñas, con una aclaración chica de que es un
+resumen automático; sin resumen, no muestra nada. Ver la ficha no le pide nada a la IA: el resumen
+se genera **después** de crear o editar una reseña, aparte, y queda guardado. Calificar no espera a
+la IA ni falla por ella; el resumen nuevo aparece unos segundos después (recargando la ficha). Si la
+IA no responde, queda el último resumen bueno. A la IA van solo el texto y el puntaje de cada
+reseña, nunca quién la escribió; las reseñas sin comentario no entran.
 
 ### Unidades: bloquear y dar de baja (administrador)
 
