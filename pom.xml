@@ -20,6 +20,7 @@
 		<!-- Versiones de las dependencias que no administra spring-boot-starter-parent. -->
 		<jjwt.version>0.12.7</jjwt.version>
 		<mercadopago.version>2.1.23</mercadopago.version>
+		<google-genai.version>2.6.0</google-genai.version>
 		<springdoc.version>2.8.6</springdoc.version>
 		<jacoco.version>0.8.13</jacoco.version>
 	</properties>
@@ -98,6 +99,13 @@
 			<groupId>com.mercadopago</groupId>
 			<artifactId>sdk-java</artifactId>
 			<version>${mercadopago.version}</version>
+		</dependency>
+
+		<!-- Gemini (GH-69): el resumen de las reseñas y la búsqueda con una frase -->
+		<dependency>
+			<groupId>com.google.genai</groupId>
+			<artifactId>google-genai</artifactId>
+			<version>${google-genai.version}</version>
 		</dependency>
 
 		<!-- OpenAPI / Swagger UI -->
