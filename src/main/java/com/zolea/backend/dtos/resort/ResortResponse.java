@@ -35,6 +35,10 @@ public record ResortResponse(
         @Schema(description = "Las fotos subidas desde Mi balneario, en el orden elegido. Vacía si no tiene")
         List<ResortPhotoResponse> photos,
         String description,
+        @Schema(description = "Lo que dicen los clientes: un resumen automático de las reseñas, de dos o tres "
+                + "frases. Se genera cuando se crea o se edita una reseña. Null si todavía no hay",
+                example = "Destacan la atención y la limpieza de las carpas. Critican que el estacionamiento queda lejos.")
+        String reviewSummary,
         boolean active,
         List<AmenityResponse> amenities,
         List<RentalUnitResponse> rentalUnits,
