@@ -533,6 +533,35 @@ describe('ResortDetail', () => {
       expect(text(page)).toContain('Todavía nadie calificó este balneario.');
     });
 
+    it('con resumen, «Lo que dicen los clientes» va arriba de las reseñas, aclarando que es automático', async () => {
+      await respondWith(
+        resort({
+          averageRating: 4.5,
+          reviewCount: 12,
+          reviewSummary: 'Destacan la atención. Critican el estacionamiento.',
+        }),
+      );
+
+      const voices = page.querySelector('.detail__voices');
+      expect(text(voices?.querySelector('h3'))).toBe('Lo que dicen los clientes');
+      expect(text(voices?.querySelector('.detail__voices-text'))).toBe(
+        'Destacan la atención. Critican el estacionamiento.',
+      );
+      expect(text(voices?.querySelector('.detail__voices-note'))).toBe(
+        'Resumen automático de las reseñas, hecho con IA.',
+      );
+      // Arriba de la lista: viene antes en el documento.
+      const list = page.querySelector('app-resort-reviews')!;
+      expect(voices!.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('sin resumen, «Lo que dicen los clientes» no se muestra', async () => {
+      await respondWith(resort({ averageRating: 4.5, reviewCount: 12, reviewSummary: null }));
+
+      expect(page.querySelector('.detail__voices')).toBeNull();
+      expect(text(page)).not.toContain('Lo que dicen los clientes');
+    });
+
     it('abajo, la lista de comentarios', async () => {
       reviews = [
         {

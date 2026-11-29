@@ -77,6 +77,11 @@ export interface Resort {
   averageRating?: number | null;
   /** Cuántas reseñas tiene. */
   reviewCount?: number;
+  /**
+   * «Lo que dicen los clientes»: un resumen automático de las reseñas, de dos o tres frases (GH-69).
+   * Se genera al crear o editar una reseña; null si todavía no hay.
+   */
+  reviewSummary?: string | null;
 }
 
 /**
@@ -158,3 +163,19 @@ export interface ResortFilters {
 
 /** El orden de la Portada: el único que se pide es por puntaje. */
 export type ResortSort = 'rating';
+
+/**
+ * Lo que responde `POST /api/resorts/search/interpret` (GH-69): los filtros que salieron de una
+ * frase, ya revisados por el backend. Las fechas vienen las dos o ninguna, desde hoy; los servicios,
+ * solo los del catálogo. `q` es el balneario o la ciudad.
+ */
+export interface SearchInterpretation {
+  q: string | null;
+  from: string | null;
+  to: string | null;
+  type: UnitType | null;
+  maxPrice: number | null;
+  amenityIds: number[];
+  /** El promedio mínimo de las reseñas, de 1 a 5. */
+  minRating: number | null;
+}
