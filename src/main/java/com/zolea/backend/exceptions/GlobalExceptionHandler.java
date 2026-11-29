@@ -18,6 +18,7 @@ import com.zolea.backend.exceptions.booking.BookingStateException;
 import com.zolea.backend.exceptions.booking.InvalidBookingRangeException;
 import com.zolea.backend.exceptions.booking.WalkInWithClientException;
 import com.zolea.backend.exceptions.booking.WebBookingWithWalkInException;
+import com.zolea.backend.exceptions.ai.AiUnavailableException;
 import com.zolea.backend.exceptions.payment.PaymentGatewayException;
 import com.zolea.backend.exceptions.rentalunit.DuplicateIdentifierException;
 import com.zolea.backend.exceptions.rentalunit.InvalidPlanException;
@@ -332,6 +333,16 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> handlePaymentGateway(PaymentGatewayException ex) {
         log.error("Falla del proveedor de pagos", ex);
         return respuesta(HttpStatus.BAD_GATEWAY, ex.getMessage());
+    }
+
+    /**
+     * La IA no respondió (GH-69). Es un 503 y no un 502: la búsqueda con una frase no está
+     * disponible por ahora y la Portada sigue con los filtros de siempre. El motivo ya quedó en el
+     * log de {@code GeminiAssistant}.
+     */
+    @ExceptionHandler(AiUnavailableException.class)
+    public ResponseEntity<Map<String, String>> handleAiUnavailable(AiUnavailableException ex) {
+        return respuesta(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
     }
 
     /**

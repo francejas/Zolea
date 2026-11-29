@@ -9,12 +9,15 @@ import com.zolea.backend.dtos.resort.ResortResponse;
 import com.zolea.backend.dtos.resort.ResortSearch;
 import com.zolea.backend.dtos.resort.ResortStatsResponse;
 import com.zolea.backend.dtos.resort.ResortSummaryResponse;
+import com.zolea.backend.dtos.resort.SearchInterpretRequest;
+import com.zolea.backend.dtos.resort.SearchInterpretResponse;
 import com.zolea.backend.exceptions.resort.ResortRegistrationInvalidException;
 import com.zolea.backend.models.UnitType;
 import com.zolea.backend.security.UserPrincipal;
 import com.zolea.backend.services.GuestService;
 import com.zolea.backend.services.RentalUnitService;
 import com.zolea.backend.services.ResortService;
+import com.zolea.backend.services.SearchInterpretService;
 import com.zolea.backend.dtos.guest.GuestEntryResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -49,6 +52,7 @@ public class ResortController {
     private final ResortService resortService;
     private final GuestService guestService;
     private final RentalUnitService rentalUnitService;
+    private final SearchInterpretService searchInterpretService;
     private final Validator validator;
 
     @GetMapping
@@ -89,6 +93,24 @@ public class ResortController {
             @RequestParam(required = false) String sort) {
         return ResponseEntity.ok(resortService.search(
                 new ResortSearch(q, from, to, type, maxPrice, amenityIds, minRating, stars, sort)));
+    }
+
+    @PostMapping("/search/interpret")
+    @Operation(summary = "Interpretar una búsqueda escrita con una frase",
+            description = "Público. Convierte una frase como «carpa en Mar del Plata el finde que viene, con pileta» "
+                    + "en los filtros de GET /api/resorts, con la IA (Gemini). Cada valor se revisa antes de "
+                    + "devolverlo: las fechas existen, vienen las dos o ninguna, en orden y desde hoy (en Buenos "
+                    + "Aires); el tipo es TENT o UMBRELLA; el precio es mayor que cero; el puntaje va de 1 a 5; y "
+                    + "los servicios están en el catálogo. Lo que no pasa viene en null, o fuera de la lista. A la IA "
+                    + "van solo la frase, la fecha de hoy y el catálogo de servicios. Una frase repetida el mismo "
+                    + "día no vuelve a la IA. No busca: la Portada pone los filtros y busca con GET /api/resorts.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Los filtros de la frase, ya revisados"),
+            @ApiResponse(responseCode = "400", description = "Falta la frase, está en blanco o pasa los 200 caracteres", content = @Content),
+            @ApiResponse(responseCode = "503", description = "La IA no respondió: no hay GEMINI_API_KEY, está apagada (zolea.ai.enabled=false), se acabó la cuota o Gemini no anda. La Portada sigue con los filtros de siempre", content = @Content)
+    })
+    public ResponseEntity<SearchInterpretResponse> interpretSearch(@Valid @RequestBody SearchInterpretRequest request) {
+        return ResponseEntity.ok(searchInterpretService.interpret(request.text()));
     }
 
     @GetMapping("/{id}")
