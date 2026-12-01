@@ -10,6 +10,7 @@ import {
   ResortRegistrationRequest,
   ResortRequest,
   ResortSummary,
+  SearchInterpretation,
 } from './resort.models';
 
 @Injectable({
@@ -25,6 +26,15 @@ export class ResortsApi {
    */
   list(filters: ResortFilters = {}): Observable<Resort[]> {
     return this.http.get<Resort[]>(this.apiUrl, { params: toParams(filters) });
+  }
+
+  /**
+   * Los filtros de una frase como «carpa en Mar del Plata el finde que viene, con pileta», con la IA
+   * (GH-69). No busca: devuelve los filtros para ponerlos y buscar con `list`. Responde 503 si la IA
+   * no está disponible (sin clave, apagada o sin cuota).
+   */
+  interpretSearch(text: string): Observable<SearchInterpretation> {
+    return this.http.post<SearchInterpretation>(`${this.apiUrl}/search/interpret`, { text });
   }
 
   get(id: string): Observable<Resort> {

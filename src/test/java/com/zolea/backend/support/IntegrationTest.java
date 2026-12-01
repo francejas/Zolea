@@ -16,6 +16,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,9 +43,14 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>Los nombres de los métodos de prueba van en español porque describen el comportamiento
  * esperado del dominio y se leen como oraciones; el resto del código mantiene los identificadores
  * en inglés, como el resto del proyecto.
+ *
+ * <p>La IA es la de mentira ({@link FakeAiAssistant}), que sin respuesta cargada se porta como la de
+ * verdad sin clave. Va acá y no en cada prueba que la usa para no sumar contextos de Spring: cada
+ * uno abre su propio pool de conexiones y la base tiene un tope.
  */
 @SpringBootTest
 @ActiveProfiles("test")
+@Import(FakeAiAssistant.Config.class)
 @Transactional
 public abstract class IntegrationTest {
 

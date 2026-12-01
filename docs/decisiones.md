@@ -483,3 +483,33 @@ desaconsejaba: un administrador al que se le olvidó asignar el balneario pasa a
 catálogo y dar de alta balnearios. A esta escala se acepta, porque las cuentas están fijas en
 `data-demo.sql` y eso es todo lo que esa cuenta alcanza; si aparecieran más permisos para Zolea,
 el camino es el rol nuevo.
+
+---
+
+## 19. La IA con Gemini: cuándo se llama y qué pasa cuando no anda
+
+**Problema.** El #69 suma dos cosas con IA: el resumen de las reseñas en la Ficha y «Contanos qué
+buscás» en la Portada. El nivel gratuito de Gemini tiene un cupo chico, la demo se recarga entera
+en cada arranque, y la IA puede estar apagada o sin clave. Hacía falta decidir cuándo se la llama y
+qué ve la persona cuando no responde.
+
+**Decisión** (29/11/2026).
+
+- **Gemini se llama solo en dos casos:** cuando alguien califica o edita una reseña (se vuelve a
+  generar el resumen de ese balneario) y cuando alguien busca con una frase. Nunca al arrancar ni
+  al ver la Ficha: el resumen queda guardado en `resort.review_summary` y la Ficha solo lo lee.
+- **La demo trae resúmenes escritos a mano** en `data-demo.sql`, uno por cada balneario con reseñas
+  con comentario. Es texto fijo, sin llamar a Gemini, y se reemplaza por el de la IA la primera vez
+  que alguien califica o edita una reseña en ese balneario. Así la Ficha muestra «Lo que dicen los
+  clientes» desde que arranca la demo, con clave o sin ella.
+- **Al resumen entran solo las 50 reseñas más nuevas con comentario**, para cuidar el tamaño del
+  pedido y el cupo gratuito.
+- **Si un balneario se queda sin reseñas con comentario, el resumen se borra** sin llamar a Gemini:
+  no hay nada que resumir.
+- **«Contanos qué buscás» se ve siempre.** Con la IA apagada o sin clave, al usarlo avisa y abre los
+  filtros de siempre. No hay un endpoint que diga si la IA anda, y hacerlo para esconder un campo
+  sumaría un pedido en cada carga de la Portada.
+
+**Lo que se paga.** Con la IA apagada, la persona ve el campo, lo usa y recién ahí se entera de que
+no anda. Y los resúmenes de la demo pueden quedar viejos respecto de las reseñas: se escribieron
+para las reseñas que carga el archivo y no se actualizan solos si se cambia ese archivo.

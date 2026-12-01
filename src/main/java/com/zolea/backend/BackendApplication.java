@@ -3,12 +3,15 @@ package com.zolea.backend;
 import com.zolea.backend.config.TimeConfig;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.util.TimeZone;
 
 @SpringBootApplication
 @EnableScheduling
+// El resumen de las reseñas (GH-69) se genera en otro hilo, para que calificar no espere a la IA.
+@EnableAsync
 public class BackendApplication {
 
 	public static void main(String[] args) {

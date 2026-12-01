@@ -960,3 +960,19 @@ JOIN (
     UNION ALL SELECT 113, 8, 6 UNION ALL SELECT 114, 9, 6
 ) p ON p.id = u.id_rental_unit
 SET u.pos_x = p.x, u.pos_y = p.y;
+
+-- =============================================================================
+-- GH-69: resúmenes de las reseñas para la demo
+-- «Lo que dicen los clientes» de la Ficha sale de resort.review_summary, que la
+-- IA escribe al calificar o editar una reseña. Como este archivo borra todo y
+-- recarga en cada arranque, la demo trae un resumen escrito a mano para cada
+-- balneario con reseñas con comentario, con el tono que pide Gemini: dos o tres
+-- frases con lo que destacan y lo que critican las reseñas de arriba. No se
+-- llama a Gemini al arrancar. Cuando alguien califica o edita una reseña, el
+-- resumen de ese balneario se reemplaza por el que genera la IA.
+-- =============================================================================
+UPDATE resort SET review_summary = 'Los clientes destacan la ubicación, con el mar a pocos metros y la sombrilla lista al llegar, y la atención, que describen como impecable. También valoran la carpa premium y el bar. Como puntos a mejorar, mencionan que el estacionamiento se llena temprano y que los baños podrían estar más limpios a la tarde.' WHERE id_resort = 1;
+UPDATE resort SET review_summary = 'Los clientes elogian la tranquilidad del lugar y el servicio de playa, con un personal muy amable que resuelve todo. Destacan también la buena ubicación de las sombrillas. No aparecen críticas en las reseñas.' WHERE id_resort = 2;
+UPDATE resort SET review_summary = 'Los clientes destacan el ambiente, con mucha onda y buena música, ideal para ir con amigos. Como punto negativo, una persona cuenta que la carpa tenía la lona rota.' WHERE id_resort = 3;
+UPDATE resort SET review_summary = 'Los clientes lo recomiendan para ir con chicos: es un lugar tranquilo y con guardavidas atentos. Todavía hay una sola reseña con comentario y no hay críticas.' WHERE id_resort = 4;
+UPDATE resort SET review_summary = 'Los clientes destacan la playa ancha y casi vacía, ideal para desconectar. Todavía hay una sola reseña con comentario y no hay críticas.' WHERE id_resort = 5;

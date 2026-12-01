@@ -67,6 +67,9 @@ describe('ResortList', () => {
     await fixture.whenStable();
   }
 
+  const text = (el: Element | null | undefined) =>
+    (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
   const names = () =>
     Array.from(page.querySelectorAll('.z-resort-card__name')).map((n) => n.textContent!.trim());
 
@@ -622,6 +625,122 @@ describe('ResortList', () => {
       const check = page.querySelector('.filters__amenities .z-choice__check')!;
       // El ícono se dibuja: no es un <svg> vacío.
       expect(check.children.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('Contanos qué buscás (GH-69)', () => {
+    const INTERPRET = `${API}/search/interpret`;
+
+    async function ask(text: string): Promise<void> {
+      const input = page.querySelector<HTMLInputElement>('#f-ask')!;
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+      page
+        .querySelector<HTMLFormElement>('#hero-ask')!
+        .dispatchEvent(new Event('submit', { cancelable: true }));
+      await fixture.whenStable();
+    }
+
+    it('el campo y su botón son del formulario de la frase, no del de los filtros', async () => {
+      await respondWith([]);
+
+      const input = page.querySelector<HTMLInputElement>('#f-ask')!;
+      const button = page.querySelector<HTMLButtonElement>('.hero__ask-submit')!;
+      expect(input.getAttribute('form')).toBe('hero-ask');
+      expect(button.getAttribute('form')).toBe('hero-ask');
+      expect(button.type).toBe('submit');
+      expect(text(page.querySelector('.hero__ask'))).toContain('Contanos qué buscás');
+    });
+
+    it('manda la frase una vez, pone los filtros que vuelven y los deja a la vista', async () => {
+      await respondWith([]);
+      const scroll = vi.fn();
+      page.querySelector<HTMLElement>('.resorts-section')!.scrollIntoView = scroll;
+
+      await ask('  carpa en Mar del Plata el finde que viene, con pileta ');
+
+      const req = http.expectOne(INTERPRET);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({
+        text: 'carpa en Mar del Plata el finde que viene, con pileta',
+      });
+      req.flush({
+        q: 'Mar del Plata',
+        from: '2027-01-16',
+        to: '2027-01-17',
+        type: 'TENT',
+        maxPrice: 30000,
+        amenityIds: [2],
+        // Va a la opción de «Puntaje» más alta que no lo pasa: «4 o más».
+        minRating: 4.2,
+      });
+      await fixture.whenStable();
+      await fixture.whenStable();
+
+      expect(router.navigate).toHaveBeenCalledWith(['/'], {
+        queryParams: {
+          from: '2027-01-16',
+          to: '2027-01-17',
+          type: 'TENT',
+          maxPrice: 30000,
+          amenityIds: '2',
+          minRating: 4,
+        },
+      });
+      expect(page.querySelector<HTMLInputElement>('#f-search')!.value).toBe('Mar del Plata');
+      expect(text(page.querySelector('.hero__ask-result'))).toContain(
+        'Completamos los filtros con tu frase',
+      );
+      expect(scroll).toHaveBeenCalled();
+    });
+
+    it('un puntaje debajo de 3 no filtra', async () => {
+      await respondWith([]);
+
+      await ask('algo con 2 estrellas');
+      http.expectOne(INTERPRET).flush({
+        q: null,
+        from: null,
+        to: null,
+        type: null,
+        maxPrice: null,
+        amenityIds: [],
+        minRating: 2,
+      });
+      await fixture.whenStable();
+      await fixture.whenStable();
+
+      expect(router.navigate).toHaveBeenCalledWith(['/'], { queryParams: {} });
+    });
+
+    it('en blanco no pide nada y lo dice debajo del campo', async () => {
+      await respondWith([]);
+
+      await ask('   ');
+
+      http.expectNone(INTERPRET);
+      expect(text(page.querySelector('.hero__ask .z-field__error'))).toBe('Contanos qué buscás.');
+    });
+
+    it('si la IA no responde (503), avisa, abre los filtros y no toca la búsqueda', async () => {
+      await respondWith([]);
+
+      await ask('carpa en Pinamar');
+      http.expectOne(INTERPRET).flush(
+        {
+          error: 'La búsqueda con una frase no está disponible ahora. Usá los filtros de abajo.',
+        },
+        { status: 503, statusText: 'Service Unavailable' },
+      );
+      await fixture.whenStable();
+      await fixture.whenStable();
+
+      expect(text(page.querySelector('.hero__ask-result'))).toBe(
+        'No pudimos armar la búsqueda con tu frase. Usá los filtros de abajo.',
+      );
+      expect(page.querySelector('.filters')!.classList).toContain('filters--open');
+      expect(router.navigate).not.toHaveBeenCalled();
     });
   });
 });

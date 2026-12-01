@@ -74,6 +74,15 @@ describe('ResortsApi', () => {
     req.flush([]);
   });
 
+  it('interpretSearch hace POST /api/resorts/search/interpret con la frase (GH-69)', () => {
+    api.interpretSearch('carpa en Pinamar').subscribe();
+
+    const req = http.expectOne(`${URL}/search/interpret`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ text: 'carpa en Pinamar' });
+    req.flush({});
+  });
+
   it('occupiedUnits hace GET /api/resorts/{id}/occupied-units con las fechas', () => {
     let ids: number[] = [];
     api.occupiedUnits(1, '2027-01-15', '2027-01-17').subscribe((result) => (ids = result));

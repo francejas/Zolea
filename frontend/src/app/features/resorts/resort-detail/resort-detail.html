@@ -126,6 +126,15 @@
 
         <section class="detail__section" aria-labelledby="detail-reviews-title">
           <h2 id="detail-reviews-title">Reseñas</h2>
+          <!-- El resumen automático (GH-69): viene con el balneario, ya escrito. Sin resumen, no va. -->
+          @if (resort.reviewSummary) {
+            <aside class="detail__voices" aria-labelledby="detail-voices-title">
+              <svg lucideQuote class="z-icon detail__voices-mark" aria-hidden="true"></svg>
+              <h3 id="detail-voices-title">Lo que dicen los clientes</h3>
+              <p class="detail__voices-text">{{ resort.reviewSummary }}</p>
+              <p class="detail__voices-note">Resumen automático de las reseñas, hecho con IA.</p>
+            </aside>
+          }
           <app-resort-reviews [resortId]="resort.idResort" />
         </section>
       </div>

@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { LucideChevronLeft, LucideDynamicIcon, LucideMapPin } from '@lucide/angular';
+import { LucideChevronLeft, LucideDynamicIcon, LucideMapPin, LucideQuote } from '@lucide/angular';
 import { catchError, map, of, switchMap, tap } from 'rxjs';
 import { RentalUnit, Resort, UnitType } from '../../../core/api/resort.models';
 import { ResortsApi } from '../../../core/api/resorts.api';
@@ -49,6 +49,7 @@ const TYPE_NAME: Record<UnitType, string> = { UMBRELLA: 'Sombrilla', TENT: 'Carp
     LucideChevronLeft,
     LucideDynamicIcon,
     LucideMapPin,
+    LucideQuote,
     ResortPlan,
     ResortReviews,
     RouterLink,

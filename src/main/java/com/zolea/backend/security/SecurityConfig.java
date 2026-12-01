@@ -99,6 +99,8 @@ public class SecurityConfig {
                                 "/api/resorts/*/reviews", "/api/resorts/*/occupied-units",
                                 "/api/resorts/*/photos/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/amenities", "/api/amenities/*").permitAll()
+                        // La búsqueda con una frase (GH-69) es de la Portada, que es pública.
+                        .requestMatchers(HttpMethod.POST, "/api/resorts/search/interpret").permitAll()
                         // Validar el ingreso ya no es público: lo hace el administrador, sobre las
                         // reservas de su balneario (GuestController). Lo cubre /api/guests/** de abajo.
                         // Los tres retornos y el aviso automático: los llama MercadoPago, que no

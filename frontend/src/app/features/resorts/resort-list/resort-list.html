@@ -1,4 +1,9 @@
 <div class="page-container">
+  <!-- «Contanos qué buscás» (GH-69) es otro formulario, y un formulario no puede ir adentro de otro:
+       este queda vacío y su campo y su botón, que se ven en el hero, se le asocian con form="hero-ask".
+       Enter en ese campo manda este formulario, no el de la búsqueda. -->
+  <form id="hero-ask" novalidate (submit)="onAsk($event)"></form>
+
   <!-- Un solo formulario: la búsqueda del hero y los filtros de abajo se mandan juntos. El texto
        del buscador filtra al instante lo que ya llegó; «Buscar» lleva el resto a la dirección. -->
   <form class="search" aria-label="Buscar balnearios" novalidate (submit)="onSubmit($event)">
@@ -45,6 +50,52 @@
       @if (datesError(); as message) {
         <p class="filters__error hero__error" aria-live="polite">{{ message }}</p>
       }
+
+      <div class="hero__ask">
+        <z-field
+          [field]="askForm.text"
+          inputId="f-ask"
+          label="Contanos qué buscás"
+          help="Armamos la búsqueda con IA y te dejamos los filtros a la vista para corregirlos."
+        >
+          <div class="hero__ask-row">
+            <input
+              #askInput
+              id="f-ask"
+              class="z-input"
+              form="hero-ask"
+              type="text"
+              autocomplete="off"
+              enterkeyhint="search"
+              placeholder="Carpa en Pinamar el finde, con pileta"
+              [formField]="askForm.text"
+            />
+            <button
+              class="z-btn z-btn--secondary hero__ask-submit"
+              type="submit"
+              form="hero-ask"
+              [disabled]="askForm().submitting()"
+              [attr.aria-busy]="askForm().submitting() || null"
+            >
+              <span class="z-spinner" aria-hidden="true"></span>
+              @if (askForm().submitting()) {
+                Armando la búsqueda…
+              } @else {
+                <svg lucideWandSparkles class="z-icon z-icon--s" aria-hidden="true"></svg>
+                Armar la búsqueda
+              }
+            </button>
+          </div>
+        </z-field>
+
+        @if (askResult(); as result) {
+          <z-alert
+            class="hero__ask-result"
+            [variant]="result.ok ? 'success' : 'warning'"
+            [text]="result.message"
+          />
+        }
+      </div>
 
       <ol class="hero-steps" aria-label="Cómo funciona">
         <li>Elegís tu lugar</li>

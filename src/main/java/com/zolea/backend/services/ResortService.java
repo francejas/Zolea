@@ -586,6 +586,7 @@ public class ResortService {
                 cover,
                 photoList,
                 r.getDescription(),
+                r.getReviewSummary(),
                 r.isActive(),
                 amenities,
                 units,

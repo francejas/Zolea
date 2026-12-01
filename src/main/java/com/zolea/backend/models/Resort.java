@@ -41,6 +41,13 @@ public class Resort {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    /**
+     * Lo que dicen los clientes, en dos o tres frases: un resumen automático de las reseñas
+     * (GH-69). Se vuelve a generar cuando se crea o se edita una reseña; null si todavía no hay.
+     */
+    @Column(columnDefinition = "TEXT")
+    private String reviewSummary;
+
     // Las dos colecciones van con BatchSize y no con @EntityGraph, y es a propósito: traer dos
     // listas en la misma consulta produce un producto cartesiano, y Hibernate directamente lo
     // rechaza con MultipleBagFetchException. Con BatchSize, listar cinco balnearios son tres
