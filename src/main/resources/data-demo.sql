@@ -895,3 +895,84 @@ SELECT CONCAT('demo-mp-', LPAD(b.id, 5, '0')), 'approved', b.total_price,
 FROM booking b
 WHERE b.walk_in_name IS NULL AND b.id_client IS NOT NULL AND b.id_client <> 1
   AND (b.status = 'CONFIRMED' OR (b.status = 'CANCELED' AND b.refund_amount > 0));
+
+-- =============================================================================
+-- GH-76: registro de ingresos
+--
+-- Desde GH-76 cada validación deja una fila en guest_entry, y «entró hoy» sale
+-- de ahí. Cada persona que en la demo ya figura con last_entry_at recibe ese
+-- ingreso en el registro, validado por QR por el administrador de su balneario:
+-- las de hoy (62, 63 y 65), la de ayer (Joaquín, en la 63) y las de las
+-- estadías que terminaron. El titular de la 63, que empezó antes de hoy, entró
+-- también ayer a la tarde por DNI. Ids del rango 2000.
+-- =============================================================================
+DELETE FROM guest_entry;
+
+INSERT INTO guest_entry (id, id_guest, id_booking, entered_at, method, id_validated_by)
+SELECT 2000 + g.id_guest, g.id_guest, g.id_booking, g.last_entry_at, 'QR',
+       (SELECT c.id_client FROM client c WHERE c.id_managed_resort = u.id_resort LIMIT 1)
+FROM guest g
+JOIN booking b ON b.id = g.id_booking
+JOIN rental_unit u ON u.id_rental_unit = b.id_rental_unit
+WHERE g.last_entry_at IS NOT NULL;
+
+INSERT INTO guest_entry (id, id_guest, id_booking, entered_at, method, id_validated_by)
+SELECT 2999, g.id_guest, g.id_booking, TIMESTAMP(@today - INTERVAL 1 DAY) + INTERVAL 20 HOUR, 'DNI',
+       (SELECT c.id_client FROM client c WHERE c.id_managed_resort = u.id_resort LIMIT 1)
+FROM guest g
+JOIN booking b ON b.id = g.id_booking
+JOIN rental_unit u ON u.id_rental_unit = b.id_rental_unit
+WHERE g.qr_token = 'tok-00063-A1-PNL';
+
+-- =============================================================================
+-- GH-67: fotos del balneario
+-- La demo no trae fotos subidas: cada balneario muestra la dirección de su
+-- portada, como antes. Las que se suban probando se borran en cada arranque,
+-- igual que el resto de los datos; sin esto quedarían pegadas al balneario que
+-- vuelve a tener el mismo id.
+-- =============================================================================
+DELETE FROM resort_photo;
+
+-- =============================================================================
+-- GH-68: plano libre
+-- Zolea Club de Playa (Mar del Plata) tiene su plano ubicado, en una grilla de
+-- 10 columnas por 7 filas con el mar arriba: las sombrillas A en la fila 0 y
+-- las B en la 1, la fila 2 libre como paseo, y las carpas de a dos, la C en
+-- las columnas 0 y 1, la D en la 4 y la 5 y la E en la 8 y la 9. La D-01 está
+-- dada de baja y no va. Los demás balnearios quedan sin posiciones: su plano se
+-- arma como siempre, por tipo y por la letra del identificador.
+-- =============================================================================
+UPDATE rental_unit SET pos_x = id_rental_unit, pos_y = 0 WHERE id_rental_unit BETWEEN 1 AND 8;
+UPDATE rental_unit SET pos_x = id_rental_unit - 8, pos_y = 1 WHERE id_rental_unit BETWEEN 9 AND 16;
+
+UPDATE rental_unit u
+JOIN (
+    SELECT 17 AS id, 0 AS x, 3 AS y UNION ALL SELECT 18,  1, 3
+    UNION ALL SELECT 19,  0, 4 UNION ALL SELECT 20,  1, 4
+    UNION ALL SELECT 21,  0, 5 UNION ALL SELECT 22,  1, 5
+    UNION ALL SELECT 101, 0, 6 UNION ALL SELECT 102, 1, 6
+    UNION ALL SELECT 24,  4, 3 UNION ALL SELECT 103, 5, 3
+    UNION ALL SELECT 104, 4, 4 UNION ALL SELECT 105, 5, 4
+    UNION ALL SELECT 106, 4, 5
+    UNION ALL SELECT 107, 8, 3 UNION ALL SELECT 108, 9, 3
+    UNION ALL SELECT 109, 8, 4 UNION ALL SELECT 110, 9, 4
+    UNION ALL SELECT 111, 8, 5 UNION ALL SELECT 112, 9, 5
+    UNION ALL SELECT 113, 8, 6 UNION ALL SELECT 114, 9, 6
+) p ON p.id = u.id_rental_unit
+SET u.pos_x = p.x, u.pos_y = p.y;
+
+-- =============================================================================
+-- GH-69: resúmenes de las reseñas para la demo
+-- «Lo que dicen los clientes» de la Ficha sale de resort.review_summary, que la
+-- IA escribe al calificar o editar una reseña. Como este archivo borra todo y
+-- recarga en cada arranque, la demo trae un resumen escrito a mano para cada
+-- balneario con reseñas con comentario, con el tono que pide Gemini: dos o tres
+-- frases con lo que destacan y lo que critican las reseñas de arriba. No se
+-- llama a Gemini al arrancar. Cuando alguien califica o edita una reseña, el
+-- resumen de ese balneario se reemplaza por el que genera la IA.
+-- =============================================================================
+UPDATE resort SET review_summary = 'Los clientes destacan la ubicación, con el mar a pocos metros y la sombrilla lista al llegar, y la atención, que describen como impecable. También valoran la carpa premium y el bar. Como puntos a mejorar, mencionan que el estacionamiento se llena temprano y que los baños podrían estar más limpios a la tarde.' WHERE id_resort = 1;
+UPDATE resort SET review_summary = 'Los clientes elogian la tranquilidad del lugar y el servicio de playa, con un personal muy amable que resuelve todo. Destacan también la buena ubicación de las sombrillas. No aparecen críticas en las reseñas.' WHERE id_resort = 2;
+UPDATE resort SET review_summary = 'Los clientes destacan el ambiente, con mucha onda y buena música, ideal para ir con amigos. Como punto negativo, una persona cuenta que la carpa tenía la lona rota.' WHERE id_resort = 3;
+UPDATE resort SET review_summary = 'Los clientes lo recomiendan para ir con chicos: es un lugar tranquilo y con guardavidas atentos. Todavía hay una sola reseña con comentario y no hay críticas.' WHERE id_resort = 4;
+UPDATE resort SET review_summary = 'Los clientes destacan la playa ancha y casi vacía, ideal para desconectar. Todavía hay una sola reseña con comentario y no hay críticas.' WHERE id_resort = 5;

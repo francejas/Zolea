@@ -12,6 +12,7 @@ import com.zolea.backend.repositories.BookingRepository;
 import com.zolea.backend.repositories.ResortRepository;
 import com.zolea.backend.repositories.ReviewRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,10 @@ import java.util.List;
  * Las reseñas, el primero de los requisitos del TFI: una por reserva, de 1 a 5 y con un comentario
  * opcional. Que el que califica sea un cliente y el dueño de la reserva lo comprueba el endpoint,
  * con {@code hasRole('USER')} y {@code @bookingAccess}.
+ *
+ * <p>Cada reseña que se crea o se edita avisa con un {@link ReviewSavedEvent}, y
+ * {@link ReviewSummaryService} vuelve a generar el resumen del balneario cuando la transacción se
+ * confirma (GH-69).
  */
 @Service
 @Transactional(readOnly = true)
@@ -37,6 +42,7 @@ public class ReviewService {
     private final BookingRepository bookingRepository;
     private final ResortRepository resortRepository;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     /**
      * Califica una reserva.
@@ -48,8 +54,7 @@ public class ReviewService {
     @Transactional
     public ReviewResponse review(Long bookingId, ReviewRequest request) {
         Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new BookingNotFoundException(
-                        "Reserva no encontrada con el ID: " + bookingId));
+                .orElseThrow(() -> BookingNotFoundException.withId(bookingId));
 
         // Primero esta: una reserva ya calificada también terminó, y el motivo que importa es otro.
         if (reviewRepository.existsByBooking_Id(bookingId)) {
@@ -66,7 +71,9 @@ public class ReviewService {
         review.setCreatedAt(LocalDateTime.now(clock));
         try {
             // saveAndFlush para que la restricción de la base salte acá y no al cerrar la transacción.
-            return ReviewResponse.of(reviewRepository.saveAndFlush(review));
+            ReviewResponse saved = ReviewResponse.of(reviewRepository.saveAndFlush(review));
+            events.publishEvent(new ReviewSavedEvent(resortIdOf(booking)));
+            return saved;
         } catch (DataIntegrityViolationException ex) {
             // Dos pedidos a la vez pasan los dos el chequeo de arriba; uk_resena_de_reserva frena al
             // segundo, que recibe el mismo motivo que si hubiera llegado después.
@@ -97,12 +104,19 @@ public class ReviewService {
         review.setRating(request.rating());
         review.setComment(blankToNull(request.comment()));
         review.setUpdatedAt(LocalDateTime.now(clock));
-        return ReviewResponse.of(reviewRepository.saveAndFlush(review));
+        ReviewResponse saved = ReviewResponse.of(reviewRepository.saveAndFlush(review));
+        events.publishEvent(new ReviewSavedEvent(resortIdOf(review.getBooking())));
+        return saved;
+    }
+
+    /** La reseña llega al balneario a través de la reserva y la unidad. */
+    private static Long resortIdOf(Booking booking) {
+        return booking.getRentalUnit().getResort().getIdResort();
     }
 
     private Review findReview(Long bookingId) {
         if (!bookingRepository.existsById(bookingId)) {
-            throw new BookingNotFoundException("Reserva no encontrada con el ID: " + bookingId);
+            throw BookingNotFoundException.withId(bookingId);
         }
         return reviewRepository.findByBookingId(bookingId)
                 .orElseThrow(() -> new ReviewNotFoundException("Esta reserva todavía no se calificó."));

@@ -12,13 +12,14 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { LucideArrowLeft } from '@lucide/angular';
-import { Subject, takeUntil } from 'rxjs';
+import { Subject, Subscription, takeUntil } from 'rxjs';
 import { todayIso } from '../../../../shared/utils/days';
 
 import {
   bookingDate,
+  bookingTableDate,
   CANCELED_BY,
   entryStatus,
   manualRefund,
@@ -31,8 +32,11 @@ import { ZBtn } from '../../../../shared/z-btn/z-btn';
 import { ZEmpty } from '../../../../shared/z-empty/z-empty';
 import { ZProblem } from '../../../../shared/z-problem/z-problem';
 import { ZSkeleton } from '../../../../shared/z-skeleton/z-skeleton';
+import { ErrorPage } from '../../../error-page/error-page';
 import { BookingsApi } from '../../../../core/api/bookings.api';
 import { Booking, CancellationResponse } from '../../../../core/api/booking.models';
+import { GuestEntry } from '../../../../core/api/entry.models';
+import { byGuest, ENTRY_METHOD, entryMoment } from '../../../entry/entry-format';
 import {
   BOOKING_STATUS,
   bookingNumber,
@@ -45,13 +49,12 @@ import { toUserMessage } from '../../../../core/errors/error-message';
 
 @Component({
   selector: 'app-admin-booking-detail',
-  imports: [RouterLink, LucideArrowLeft, ZAlert, ZBtn, ZEmpty, ZProblem, ZSkeleton],
+  imports: [RouterLink, LucideArrowLeft, ErrorPage, ZAlert, ZBtn, ZEmpty, ZProblem, ZSkeleton],
   templateUrl: './booking-detail.html',
   styleUrl: './booking-detail.scss',
 })
 export class AdminBookingDetail {
   private readonly api = inject(BookingsApi);
-  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly cancelDialog = viewChild<ElementRef<HTMLDialogElement>>('cancelDialog');
@@ -66,6 +69,16 @@ export class AdminBookingDetail {
   );
 
   protected readonly booking = signal<Booking | null>(null);
+
+  /** Los ingresos de la reserva (GH-76); null mientras cargan o si fallaron. */
+  protected readonly entries = signal<GuestEntry[] | null>(null);
+  protected readonly entriesError = signal('');
+  /** Los ingresos de cada persona, con la que entró último primero. */
+  protected readonly entryGroups = computed(() => byGuest(this.entries() ?? []));
+  protected readonly entryMethod = ENTRY_METHOD;
+  protected readonly moment = entryMoment;
+  protected readonly todayIso = todayIso;
+  private entriesRequest: Subscription | null = null;
   protected readonly loadError = signal('');
   protected readonly actionError = signal('');
   protected readonly notice = signal('');
@@ -93,6 +106,7 @@ export class AdminBookingDetail {
   protected readonly number = bookingNumber;
   protected readonly money = money;
   protected readonly date = bookingDate;
+  protected readonly tableDate = bookingTableDate;
   protected readonly days = dayCount;
   protected readonly unitLabel = unitLabel;
   protected readonly holder = bookingHolder;
@@ -124,6 +138,7 @@ export class AdminBookingDetail {
           next: (booking) => {
             this.booking.set(booking);
             this.state.set('ready');
+            this.loadEntries(booking);
           },
           error: (error: HttpErrorResponse) => {
             this.loadError.set(toUserMessage(error));
@@ -134,8 +149,27 @@ export class AdminBookingDetail {
           },
         });
 
-        onCleanup(() => request.unsubscribe());
+        onCleanup(() => {
+          request.unsubscribe();
+          this.entriesRequest?.unsubscribe();
+        });
       });
+    });
+  }
+
+  /**
+   * Los ingresos de cada persona. En una pendiente no se piden: todavía no se puede entrar, y la
+   * tarjeta lo dice.
+   */
+  protected loadEntries(booking: Booking): void {
+    this.entriesRequest?.unsubscribe();
+    this.entries.set(null);
+    this.entriesError.set('');
+    if (booking.status === 'PENDING') return;
+
+    this.entriesRequest = this.api.entries(booking.id).subscribe({
+      next: (entries) => this.entries.set(entries),
+      error: (error: HttpErrorResponse) => this.entriesError.set(toUserMessage(error)),
     });
   }
 
@@ -143,10 +177,6 @@ export class AdminBookingDetail {
     if (!this.dialogOpen()) {
       this.reload.update((value) => value + 1);
     }
-  }
-
-  protected back(): void {
-    void this.router.navigateByUrl('/admin/bookings');
   }
 
   /** Una confirmada cuya estadía ya terminó no se cancela (`Booking.refundFor`). */

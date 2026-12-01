@@ -1,13 +1,13 @@
 package com.zolea.backend.exceptions;
 
-import com.zolea.backend.exceptions.auth.ZoleaAccountRequiredException;
 import com.zolea.backend.exceptions.amenity.AmenityNotFoundException;
 import com.zolea.backend.exceptions.amenity.InvalidAmenityException;
 import com.zolea.backend.exceptions.auth.InvalidCredentialsException;
 import com.zolea.backend.exceptions.booking.BookingAlreadyCanceledException;
-import com.zolea.backend.exceptions.booking.BookingForbiddenException;
 import com.zolea.backend.exceptions.booking.BookingNotFoundException;
 import com.zolea.backend.exceptions.booking.UnitNotAvailableException;
+import com.zolea.backend.exceptions.client.AccountActionException;
+import com.zolea.backend.exceptions.client.AccountRequestInvalidException;
 import com.zolea.backend.exceptions.client.ClientDataTakenException;
 import com.zolea.backend.exceptions.client.ClientInvalidRegisterException;
 import com.zolea.backend.exceptions.client.ClientNotFoundException;
@@ -18,12 +18,18 @@ import com.zolea.backend.exceptions.booking.BookingStateException;
 import com.zolea.backend.exceptions.booking.InvalidBookingRangeException;
 import com.zolea.backend.exceptions.booking.WalkInWithClientException;
 import com.zolea.backend.exceptions.booking.WebBookingWithWalkInException;
+import com.zolea.backend.exceptions.ai.AiUnavailableException;
 import com.zolea.backend.exceptions.payment.PaymentGatewayException;
 import com.zolea.backend.exceptions.rentalunit.DuplicateIdentifierException;
+import com.zolea.backend.exceptions.rentalunit.InvalidPlanException;
 import com.zolea.backend.exceptions.rentalunit.RentalUnitNotFoundException;
 import com.zolea.backend.exceptions.rentalunit.RentalUnitRetiredException;
+import com.zolea.backend.exceptions.resort.InvalidResortPhotoException;
 import com.zolea.backend.exceptions.resort.ResortInvalidRegisterException;
+import com.zolea.backend.exceptions.resort.InvalidResortSearchException;
 import com.zolea.backend.exceptions.resort.ResortNotFoundException;
+import com.zolea.backend.exceptions.resort.ResortPhotoNotFoundException;
+import com.zolea.backend.exceptions.resort.ResortRegistrationInvalidException;
 import com.zolea.backend.exceptions.review.ReviewNotFoundException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -44,6 +50,7 @@ import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DatabindException;
@@ -80,7 +87,8 @@ public class GlobalExceptionHandler {
             AmenityNotFoundException.class,
             BookingNotFoundException.class,
             RentalUnitNotFoundException.class,
-            ReviewNotFoundException.class
+            ReviewNotFoundException.class,
+            ResortPhotoNotFoundException.class
     })
     public ResponseEntity<Map<String, String>> handleNotFound(RuntimeException ex) {
         return respuesta(HttpStatus.NOT_FOUND, ex.getMessage());
@@ -92,29 +100,39 @@ public class GlobalExceptionHandler {
             BookingNotPaidException.class,
             BookingNotInValidPeriodException.class,
             ClientInvalidRegisterException.class,
+            AccountActionException.class,
             ResortInvalidRegisterException.class,
+            InvalidResortSearchException.class,
             BookingAlreadyCanceledException.class,
             DuplicateIdentifierException.class,
+            InvalidPlanException.class,
             InvalidBookingRangeException.class,
             BookingStateException.class,
             RentalUnitRetiredException.class,
             WalkInWithClientException.class,
-            WebBookingWithWalkInException.class
+            WebBookingWithWalkInException.class,
+            InvalidResortPhotoException.class
     })
     public ResponseEntity<Map<String, String>> handleBadRequest(RuntimeException ex) {
         return respuesta(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
-    @ExceptionHandler({
-            BookingForbiddenException.class,
-            ZoleaAccountRequiredException.class
-    })
-    public ResponseEntity<Map<String, String>> handleForbidden(RuntimeException ex) {
-        return respuesta(HttpStatus.FORBIDDEN, ex.getMessage());
+    /**
+     * Una subida más grande de lo que Spring deja pasar (application.properties). Cada foto se
+     * revisa contra los 5 MB en el servicio, que dice cuál es; esto ataja lo que ni llega hasta ahí.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, String>> handleSubidaDemasiadoGrande(MaxUploadSizeExceededException ex) {
+        return respuesta(HttpStatus.BAD_REQUEST, "Cada foto puede pesar hasta 5 MB.");
     }
 
     /**
-     * El 403 de {@code @PreAuthorize}.
+     * El 403: el tipo de cuenta no puede hacer esto (un cliente en un endpoint de administrador, el
+     * administrador de un balneario en algo de la cuenta de Zolea, la cuenta de Zolea en el panel de
+     * un balneario).
+     *
+     * <p>El texto es siempre el mismo y no nombra nada: lo que existe pero es de otro no llega acá,
+     * responde 404 como lo que no existe (desde el 26/11).
      *
      * <p>Sin este manejador la excepción caía en el genérico de más abajo y salía como 500, así que
      * el único control de autorización del sistema parecía estar roto. Tiene que estar declarado
@@ -254,6 +272,18 @@ public class GlobalExceptionHandler {
         return respuesta(HttpStatus.NOT_FOUND, "No existe la dirección pedida.");
     }
 
+    /** Un pedido de la cuenta de Zolea sobre una cuenta, con datos inválidos (#72): 400 con {@code campos}. */
+    @ExceptionHandler(AccountRequestInvalidException.class)
+    public ResponseEntity<Map<String, Object>> handleCuentaInvalida(AccountRequestInvalidException ex) {
+        return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage(), "campos", ex.getFields()));
+    }
+
+    /** Un alta de balneario con datos inválidos (#71): igual que un error de validación. */
+    @ExceptionHandler(ResortRegistrationInvalidException.class)
+    public ResponseEntity<Map<String, Object>> handleAltaDeBalnearioInvalida(ResortRegistrationInvalidException ex) {
+        return ResponseEntity.badRequest().body(Map.of("error", ex.getMessage(), "campos", ex.getFields()));
+    }
+
     /**
      * Un email, teléfono o DNI que ya es de otra cuenta, al editar el perfil: 409, con el campo en
      * {@code campos}, para que el formulario lo marque debajo de ese campo.
@@ -303,6 +333,16 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> handlePaymentGateway(PaymentGatewayException ex) {
         log.error("Falla del proveedor de pagos", ex);
         return respuesta(HttpStatus.BAD_GATEWAY, ex.getMessage());
+    }
+
+    /**
+     * La IA no respondió (GH-69). Es un 503 y no un 502: la búsqueda con una frase no está
+     * disponible por ahora y la Portada sigue con los filtros de siempre. El motivo ya quedó en el
+     * log de {@code GeminiAssistant}.
+     */
+    @ExceptionHandler(AiUnavailableException.class)
+    public ResponseEntity<Map<String, String>> handleAiUnavailable(AiUnavailableException ex) {
+        return respuesta(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
     }
 
     /**

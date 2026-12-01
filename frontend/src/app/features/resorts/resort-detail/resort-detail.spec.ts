@@ -35,6 +35,7 @@ function resort(overrides: Partial<Resort> = {}): Resort {
     name: 'Zolea Club de Playa',
     location: 'Mar del Plata, Buenos Aires',
     coverPhotoUrl: 'https://fotos.test/zolea.jpg',
+    photos: [],
     description: 'El balneario más completo de Mar del Plata.',
     active: true,
     amenities: [
@@ -51,12 +52,23 @@ function resort(overrides: Partial<Resort> = {}): Resort {
   };
 }
 
-/** Los espacios de «$ 8.500,00» son no separables: se comparan como espacios comunes. */
+/** Los espacios de «$ 8.500» son no separables: se comparan como espacios comunes. */
 const text = (el: Element | null | undefined) =>
   (el?.textContent ?? '')
     .replace(/\u00a0/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+
+// Las fechas del año en curso se muestran sin el año: el reloj queda fijo para que las pruebas
+// no cambien de resultado cuando cambia el año.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 10, 26, 12));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('ResortDetail', () => {
   const loggedIn = signal(false);
@@ -169,6 +181,34 @@ describe('ResortDetail', () => {
       expect(page.textContent).not.toContain('Sobre el balneario');
     });
 
+    it('con fotos subidas, arriba va el carrusel en su orden', async () => {
+      const photos = [3, 1, 2].map((id) => ({
+        idPhoto: id,
+        url: `http://api.test/fotos/${id}.jpg`,
+      }));
+      await respondWith(resort({ photos, coverPhotoUrl: photos[0].url }));
+
+      const carousel = page.querySelector('z-carousel')!;
+      expect(carousel).not.toBeNull();
+      expect(carousel.querySelector('.z-carousel')!.getAttribute('aria-label')).toBe(
+        'Fotos de Zolea Club de Playa',
+      );
+      expect(
+        Array.from(carousel.querySelectorAll('img')).map((img) => img.getAttribute('src')),
+      ).toEqual(photos.map((p) => p.url));
+      expect(text(carousel.querySelector('.z-carousel__count'))).toBe('Foto 1 de 3');
+      expect(page.querySelector('.detail__photo')).toBeNull();
+    });
+
+    it('sin fotos subidas, la portada de siempre y sin carrusel', async () => {
+      await respondWith(resort());
+
+      expect(page.querySelector('z-carousel')).toBeNull();
+      expect(page.querySelector('.detail__photo img')!.getAttribute('src')).toBe(
+        'https://fotos.test/zolea.jpg',
+      );
+    });
+
     it('muestra los servicios, cada uno con su ícono y uno genérico para los que no están', async () => {
       await respondWith(resort());
 
@@ -217,7 +257,7 @@ describe('ResortDetail', () => {
       expect(text(pick.querySelector('span:not(.z-unit):not(.z-unit__shape)'))).toBe(
         'Fila A · $ 8.500 por día',
       );
-      expect(text(card().querySelector('.z-book-card__lines dd'))).toBe('$ 8.500,00');
+      expect(text(card().querySelector('.z-book-card__lines dd'))).toBe('$ 8.500');
     });
 
     it('con el lugar pero sin fechas, el botón pide las fechas', async () => {
@@ -235,15 +275,15 @@ describe('ResortDetail', () => {
       const lines = Array.from(card().querySelectorAll('.z-book-card__lines dd')).map((d) =>
         text(d),
       );
-      expect(lines).toEqual(['$ 8.500,00', '3 · se cobran los dos extremos']);
-      expect(text(card().querySelector('.z-book-card__total strong'))).toBe('$ 25.500,00');
+      expect(lines).toEqual(['$ 8.500', '3 · se cobran los dos extremos']);
+      expect(text(card().querySelector('.z-book-card__total strong'))).toBe('$ 25.500');
     });
 
     it('un solo día cobra un día, no cero', async () => {
       await pickUnit('C-01');
       await pickDates('2027-01-15', '2027-01-15');
 
-      expect(text(card().querySelector('.z-book-card__total strong'))).toBe('$ 14.500,00');
+      expect(text(card().querySelector('.z-book-card__total strong'))).toBe('$ 14.500');
     });
 
     it('con lugar y fechas, el botón queda habilitado con el lugar elegido', async () => {
@@ -300,7 +340,7 @@ describe('ResortDetail', () => {
       await pickDates('2027-01-15', '2027-01-16');
 
       expect(text(bar.querySelector('strong'))).toBe('Carpa C-01');
-      expect(text(bar.querySelector('span'))).toBe('2 días · $ 29.000,00');
+      expect(text(bar.querySelector('span'))).toBe('2 días · $ 29.000');
 
       bar.querySelector<HTMLButtonElement>('button')!.click();
       expect(router.navigate).toHaveBeenCalledWith(['/book', 1], {
@@ -314,7 +354,12 @@ describe('ResortDetail', () => {
       const entradas = Array.from(page.querySelectorAll('.z-range__field strong')).map((s) =>
         text(s),
       );
-      expect(entradas).toEqual(['vie 15 ene', 'dom 17 ene', 'vie 15 ene', 'dom 17 ene']);
+      expect(entradas).toEqual([
+        'vie 15 ene 2027',
+        'dom 17 ene 2027',
+        'vie 15 ene 2027',
+        'dom 17 ene 2027',
+      ]);
     });
   });
 
@@ -488,6 +533,35 @@ describe('ResortDetail', () => {
       expect(text(page)).toContain('Todavía nadie calificó este balneario.');
     });
 
+    it('con resumen, «Lo que dicen los clientes» va arriba de las reseñas, aclarando que es automático', async () => {
+      await respondWith(
+        resort({
+          averageRating: 4.5,
+          reviewCount: 12,
+          reviewSummary: 'Destacan la atención. Critican el estacionamiento.',
+        }),
+      );
+
+      const voices = page.querySelector('.detail__voices');
+      expect(text(voices?.querySelector('h3'))).toBe('Lo que dicen los clientes');
+      expect(text(voices?.querySelector('.detail__voices-text'))).toBe(
+        'Destacan la atención. Critican el estacionamiento.',
+      );
+      expect(text(voices?.querySelector('.detail__voices-note'))).toBe(
+        'Resumen automático de las reseñas, hecho con IA.',
+      );
+      // Arriba de la lista: viene antes en el documento.
+      const list = page.querySelector('app-resort-reviews')!;
+      expect(voices!.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('sin resumen, «Lo que dicen los clientes» no se muestra', async () => {
+      await respondWith(resort({ averageRating: 4.5, reviewCount: 12, reviewSummary: null }));
+
+      expect(page.querySelector('.detail__voices')).toBeNull();
+      expect(text(page)).not.toContain('Lo que dicen los clientes');
+    });
+
     it('abajo, la lista de comentarios', async () => {
       reviews = [
         {
@@ -500,9 +574,7 @@ describe('ResortDetail', () => {
       await respondWith(resort({ averageRating: 5, reviewCount: 1 }));
 
       expect(text(page.querySelector('.reviews__comment'))).toBe('Excelente.');
-      expect(text(page.querySelector('.reviews__byline'))).toBe(
-        'Santiago R. · 12 de enero de 2026',
-      );
+      expect(text(page.querySelector('.reviews__byline'))).toBe('Santiago R. · lun 12 ene');
     });
   });
 });

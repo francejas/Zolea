@@ -47,14 +47,40 @@ describe('ResortsApi', () => {
     req.flush([]);
   });
 
+  it('list manda el puntaje y el orden (#73)', () => {
+    api.list({ minRating: 4.5, sort: 'rating' }).subscribe();
+    http.expectOne(`${URL}?minRating=4.5&sort=rating`).flush([]);
+
+    api.list({ stars: 4 }).subscribe();
+    http.expectOne(`${URL}?stars=4`).flush([]);
+  });
+
   it('list no manda los filtros vacíos ni una sola de las dos fechas', () => {
     api
-      .list({ from: '2027-01-15', to: null, type: null, maxPrice: null, amenityIds: [] })
+      .list({
+        from: '2027-01-15',
+        to: null,
+        type: null,
+        maxPrice: null,
+        amenityIds: [],
+        minRating: null,
+        stars: null,
+        sort: null,
+      })
       .subscribe();
 
     const req = http.expectOne(URL);
     expect(req.request.params.keys()).toEqual([]);
     req.flush([]);
+  });
+
+  it('interpretSearch hace POST /api/resorts/search/interpret con la frase (GH-69)', () => {
+    api.interpretSearch('carpa en Pinamar').subscribe();
+
+    const req = http.expectOne(`${URL}/search/interpret`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ text: 'carpa en Pinamar' });
+    req.flush({});
   });
 
   it('occupiedUnits hace GET /api/resorts/{id}/occupied-units con las fechas', () => {
@@ -87,6 +113,33 @@ describe('ResortsApi', () => {
 
     const req = http.expectOne(`${URL}/my`);
     expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual(request);
+    req.flush({ message: 'ok', resort: {} });
+  });
+
+  it('all hace GET /api/resorts/all', () => {
+    api.all().subscribe();
+    const req = http.expectOne(`${URL}/all`);
+    expect(req.request.method).toBe('GET');
+    req.flush([]);
+  });
+
+  it('register hace POST /api/resorts con el balneario y su administrador', () => {
+    const request = {
+      name: 'Balneario Pinamar Norte',
+      location: 'Av. Bunge 1200, Pinamar, Buenos Aires',
+      admin: {
+        firstName: 'Laura',
+        lastName: 'Gómez',
+        email: 'laura.gomez@pinamar.com',
+        phone: '+54 2254123456',
+        dni: '30111222',
+        password: 'provisoria1',
+      },
+    };
+    api.register(request).subscribe();
+    const req = http.expectOne(URL);
+    expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual(request);
     req.flush({ message: 'ok', resort: {} });
   });

@@ -50,6 +50,10 @@
   aspect-ratio: 16 / 10;
 }
 
+.detail__gallery {
+  --z-carousel-ratio: 16 / 10;
+}
+
 .detail__layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -84,6 +88,48 @@
     display: block;
     margin-bottom: var(--space-4);
   }
+}
+
+/* «Lo que dicen los clientes» (GH-69): el resumen automático, arriba de las reseñas. Una tarjeta
+   clara con el filo coral, como una cita: es lo que dicen otros, no lo que dice el balneario. */
+.detail__voices {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+  margin-bottom: var(--space-5);
+  padding: var(--space-4);
+  border: var(--border);
+  border-left: 3px solid var(--color-coral);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+
+  h3 {
+    margin: 0;
+    font: 600 var(--text-body) / var(--leading-ui) var(--font-body);
+  }
+
+  > p {
+    grid-column: 2;
+    margin: 0;
+  }
+}
+
+.detail__voices-mark {
+  grid-row: span 3;
+  width: var(--icon-m);
+  height: var(--icon-m);
+  color: var(--color-coral-text);
+}
+
+.detail__voices-text {
+  line-height: var(--leading-body);
+}
+
+.detail__voices-note {
+  margin-top: var(--space-1);
+  font-size: var(--text-caption);
+  color: var(--color-ink-soft);
 }
 
 .detail__amenities {
@@ -226,6 +272,10 @@
   .detail__photo,
   .detail__photo-skeleton {
     aspect-ratio: 21 / 8;
+  }
+
+  .detail__gallery {
+    --z-carousel-ratio: 21 / 8;
   }
 
   .detail__layout {

@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 
 import { environment } from '../../../../../environments/environment';
 import { PaymentSummary } from '../../../../core/api/booking.models';
+import { GuestEntry } from '../../../../core/api/entry.models';
 
 import { aBooking, aGuest } from '../../../bookings/booking.fixtures';
 
@@ -38,8 +39,12 @@ describe('Detalle de reserva del administrador', () => {
 
   const dialog = () => page.querySelector('dialog')!;
 
-  async function respond(booking = aBooking()) {
+  /** Responde la reserva y, si no es pendiente, sus ingresos (GH-76). */
+  async function respond(booking = aBooking(), entries: GuestEntry[] = []) {
     http.expectOne(`${API}/47`).flush(booking);
+    await fixture.whenStable();
+    if (booking.status === 'PENDING') return;
+    http.expectOne(`${API}/${booking.id}/entries`).flush(entries);
     await fixture.whenStable();
   }
 
@@ -79,8 +84,8 @@ describe('Detalle de reserva del administrador', () => {
 
     expect(text(page.querySelector('h1'))).toBe('Zolea Club de Playa');
     expect(text(section('stay-title'))).toContain('Sombrilla A-03');
-    expect(text(section('stay-title'))).toContain('15/01/2026');
-    expect(text(section('stay-title'))).toContain('17/01/2026');
+    expect(text(section('stay-title'))).toContain('jue 15 ene');
+    expect(text(section('stay-title'))).toContain('sáb 17 ene');
     expect(text(section('stay-title'))).toContain(money(36000));
     expect(page.querySelector('a')?.getAttribute('href')).toBe('/admin/bookings');
     expect(button('Pagar ahora')).toBeUndefined();
@@ -158,7 +163,7 @@ describe('Detalle de reserva del administrador', () => {
         }),
       );
 
-      expect(ingreso(rowsOf()[0])).toBe('Entró por última vez el 15/01 a las 10:15');
+      expect(ingreso(rowsOf()[0])).toBe('Entró por última vez el 15 ene a las 10:15');
       expect(rowsOf()[0].querySelector('.z-status--neutral')).not.toBeNull();
     });
 
@@ -182,7 +187,7 @@ describe('Detalle de reserva del administrador', () => {
 
       expect(rowsOf().map(ingreso)).toEqual([
         'Entró hoy a las 10:15',
-        'Entró por última vez el 15/01 a las 18:40',
+        'Entró por última vez el 15 ene a las 18:40',
         'Todavía no entró',
       ]);
       expect(text(section('entry-title'))).toContain('1 de 3');
@@ -200,7 +205,7 @@ describe('Detalle de reserva del administrador', () => {
       expect(page.querySelector('.detail__count')).toBeNull();
       expect(text(section('entry-title'))).not.toContain('0 de 1');
       expect(text(section('entry-title'))).toContain('La estadía ya terminó');
-      expect(ingreso(rowsOf()[0])).toBe('Entró por última vez el 17/01 a las 09:05');
+      expect(ingreso(rowsOf()[0])).toBe('Entró por última vez el 17 ene a las 09:05');
     });
 
     it('en una estadía que no empezó no hay contador', async () => {
@@ -209,6 +214,8 @@ describe('Detalle de reserva del administrador', () => {
 
       expect(page.querySelector('.detail__count')).toBeNull();
       expect(text(section('entry-title'))).toContain('La estadía todavía no empezó');
+      // Ya dice que no empezó: no repite que todavía no entró nadie.
+      expect(text(section('entry-title'))).not.toContain('Todavía no entró nadie');
       expect(ingreso(rowsOf()[0])).toBe('Todavía no entró');
     });
 
@@ -240,7 +247,7 @@ describe('Detalle de reserva del administrador', () => {
 
     expect(text(rows[0])).toContain('1234567890');
     expect(text(rows[0])).toContain(money(36000));
-    expect(text(rows[0])).toContain('10/01/2026 · 10:15');
+    expect(text(rows[0])).toContain('10 ene · 10:15');
     expect(text(rows[0])).toContain('Aprobado');
 
     expect(text(rows[1])).toContain('9876543210');
@@ -385,8 +392,63 @@ describe('Detalle de reserva del administrador', () => {
     );
 
     expect(text(section('entry-title'))).toContain('Cancelada por el sistema');
-    expect(text(section('entry-title'))).toContain('10/01/2026 · 10:15');
+    expect(text(section('entry-title'))).toContain('sáb 10 ene · 10:15');
     expect(text(section('entry-title'))).toContain(money(0));
+  });
+
+  describe('la tarjeta Ingresos (GH-76)', () => {
+    const card = () => text(section('entry-title'));
+    const entry = (overrides: Partial<GuestEntry>): GuestEntry => ({
+      id: 1,
+      idGuest: 1,
+      fullName: 'Ana Pérez',
+      bookingId: 47,
+      rentalUnitIdentifier: 'A-03',
+      enteredAt: '2026-01-16T10:12:00',
+      method: 'QR',
+      ...overrides,
+    });
+
+    it('lista cada ingreso de cada persona, con la hora y cómo entró', async () => {
+      await respond(aBooking(), [
+        entry({ id: 3, enteredAt: '2026-01-16T15:40:00', method: 'DNI' }),
+        entry({ id: 2, idGuest: 2, fullName: 'Luis García', enteredAt: '2026-01-16T11:00:00' }),
+        entry({ id: 1, enteredAt: '2026-01-15T09:05:00', method: 'CODE' }),
+      ]);
+
+      const guests = [...section('entry-title').querySelectorAll('.detail__entries > li')].map(
+        text,
+      );
+      expect(guests).toEqual([
+        'Ana Pérez Hoy a las 15:40 · DNI 15 ene a las 09:05 · Código',
+        'Luis García Hoy a las 11:00 · QR',
+      ]);
+    });
+
+    it('sin ingresos dice que todavía no entró nadie', async () => {
+      await respond(aBooking());
+
+      expect(card()).toContain('Todavía no entró nadie');
+    });
+
+    it('en una pendiente dice que se registran al confirmarla, sin pedirlos', async () => {
+      await respond(aBooking({ status: 'PENDING' }));
+
+      expect(card()).toContain('Los ingresos se registran cuando la reserva está confirmada.');
+    });
+
+    it('si no llegan, deja reintentar', async () => {
+      http.expectOne(`${API}/47`).flush(aBooking());
+      await fixture.whenStable();
+      http.expectOne(`${API}/47/entries`).flush(null, { status: 500, statusText: 'Error' });
+      await fixture.whenStable();
+
+      expect(card()).toContain('No pudimos traer los ingresos');
+      button('Reintentar', section('entry-title')).click();
+      http.expectOne(`${API}/47/entries`).flush([entry({})]);
+      await fixture.whenStable();
+      expect(card()).toContain('Hoy a las 10:12');
+    });
   });
 
   it('maneja una lista vacía de personas', async () => {
@@ -407,15 +469,9 @@ describe('Detalle de reserva del administrador', () => {
 
       expect(page.querySelector('table')).toBeNull();
 
-      expect(
-        page.querySelector(
-          status === 403
-            ? 'z-alert[variant="forbidden"]'
-            : status === 404
-              ? 'z-empty'
-              : 'z-problem',
-        ),
-      ).not.toBeNull();
+      expect(page.querySelector(status === 500 ? 'z-problem' : 'app-error-page')).not.toBeNull();
+      // La de otro balneario responde 404, como una que no existe: la página no dice de quién es.
+      expect(page.textContent).not.toContain('tu balneario');
 
       if (status === 500) {
         button('Reintentar').click();
@@ -443,6 +499,8 @@ describe('Detalle de reserva del administrador', () => {
     );
 
     await fixture.whenStable();
+    http.expectOne(`${API}/48/entries`).flush([]);
+    await fixture.whenStable();
 
     expect(text(page.querySelector('h1'))).toBe('Reserva nueva');
   });
@@ -461,6 +519,13 @@ describe('Detalle de reserva del administrador', () => {
 
     await fixture.whenStable();
   }
+
+  it('«Cancelar reserva» en la página va con contorno rojo, y el que confirma va relleno', async () => {
+    await ask();
+
+    expect(button('Cancelar reserva').classList).toContain('z-btn--danger-outline');
+    expect(button('Confirmar cancelación', dialog()).classList).toContain('z-btn--danger');
+  });
 
   it('volver cierra el diálogo sin enviar PATCH', async () => {
     await ask();

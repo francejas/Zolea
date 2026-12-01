@@ -362,7 +362,8 @@ creía y lo que hacía es el defecto.
 
 **Decisión.** `UserPrincipal.requireManagedResort()` lanza `AccessDeniedException` cuando no hay
 balneario, y los tres listados de administrador —reservas, unidades y clientes— lo usan. Sale como
-**403** con el motivo.
+**403** con el motivo. *Desde el 26/11 todo 403 lleva el mismo texto genérico, y lo ajeno responde
+404 como lo que no existe (#65).*
 
 **Por qué 403 y no una lista vacía.** Las dos opciones son igual de seguras: pasar el `null` a la
 consulta tampoco devuelve nada ajeno. La diferencia es que una se puede diagnosticar. Un panel en
@@ -462,7 +463,8 @@ balneario asignado (`zolea@zolea.com` en la demo). El `@PreAuthorize` sigue exig
 `UserPrincipal.requireZoleaAccount(motivo)` responde **403** con el motivo a un administrador con
 balneario: «Los servicios los carga Zolea. Elegí los tuyos en Mi balneario.» en el catálogo y «Los
 balnearios los da de alta Zolea.» en el alta. Se mira antes de validar el pedido, para que ese
-administrador reciba el motivo y no un `400`. Cada balneario sigue eligiendo sus servicios en
+administrador reciba el motivo y no un `400`. *Desde el 26/11 el 403 lleva el texto genérico, sin
+motivo propio, y el método pasó a ser `requireZoleaAccount()` (#65).* Cada balneario sigue eligiendo sus servicios en
 `PUT /api/resorts/my`, y listar el catálogo sigue siendo público. El alta es solo por la API: no
 tiene pantalla.
 
@@ -481,3 +483,33 @@ desaconsejaba: un administrador al que se le olvidó asignar el balneario pasa a
 catálogo y dar de alta balnearios. A esta escala se acepta, porque las cuentas están fijas en
 `data-demo.sql` y eso es todo lo que esa cuenta alcanza; si aparecieran más permisos para Zolea,
 el camino es el rol nuevo.
+
+---
+
+## 19. La IA con Gemini: cuándo se llama y qué pasa cuando no anda
+
+**Problema.** El #69 suma dos cosas con IA: el resumen de las reseñas en la Ficha y «Contanos qué
+buscás» en la Portada. El nivel gratuito de Gemini tiene un cupo chico, la demo se recarga entera
+en cada arranque, y la IA puede estar apagada o sin clave. Hacía falta decidir cuándo se la llama y
+qué ve la persona cuando no responde.
+
+**Decisión** (29/11/2026).
+
+- **Gemini se llama solo en dos casos:** cuando alguien califica o edita una reseña (se vuelve a
+  generar el resumen de ese balneario) y cuando alguien busca con una frase. Nunca al arrancar ni
+  al ver la Ficha: el resumen queda guardado en `resort.review_summary` y la Ficha solo lo lee.
+- **La demo trae resúmenes escritos a mano** en `data-demo.sql`, uno por cada balneario con reseñas
+  con comentario. Es texto fijo, sin llamar a Gemini, y se reemplaza por el de la IA la primera vez
+  que alguien califica o edita una reseña en ese balneario. Así la Ficha muestra «Lo que dicen los
+  clientes» desde que arranca la demo, con clave o sin ella.
+- **Al resumen entran solo las 50 reseñas más nuevas con comentario**, para cuidar el tamaño del
+  pedido y el cupo gratuito.
+- **Si un balneario se queda sin reseñas con comentario, el resumen se borra** sin llamar a Gemini:
+  no hay nada que resumir.
+- **«Contanos qué buscás» se ve siempre.** Con la IA apagada o sin clave, al usarlo avisa y abre los
+  filtros de siempre. No hay un endpoint que diga si la IA anda, y hacerlo para esconder un campo
+  sumaría un pedido en cada carga de la Portada.
+
+**Lo que se paga.** Con la IA apagada, la persona ve el campo, lo usa y recién ahí se entera de que
+no anda. Y los resúmenes de la demo pueden quedar viejos respecto de las reseñas: se escribieron
+para las reseñas que carga el archivo y no se actualizan solos si se cambia ese archivo.

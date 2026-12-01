@@ -12,6 +12,7 @@ import {
 import {
   form,
   FormField,
+  maxLength,
   min,
   ReadonlyFieldTree,
   required,
@@ -19,6 +20,7 @@ import {
   ValidationError,
 } from '@angular/forms/signals';
 import { LucideCheck, LucideLock, LucidePlus, LucideTent, LucideUmbrella } from '@lucide/angular';
+import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { RentalUnit, RentalUnitRequest, UnitType } from '../../../core/api/resort.models';
 import { UnitsApi } from '../../../core/api/units.api';
@@ -28,8 +30,10 @@ import { ZAlert } from '../../../shared/z-alert/z-alert';
 import { ZBtn } from '../../../shared/z-btn/z-btn';
 import { ZEmpty } from '../../../shared/z-empty/z-empty';
 import { ZField } from '../../../shared/z-field/z-field';
+import { ZFilters } from '../../../shared/z-filters/z-filters';
 import { ZProblem } from '../../../shared/z-problem/z-problem';
-import { money, UNIT_TYPE_LABEL, unitLabel } from '../../../shared/utils/format';
+import { RowAction, ZRowMenu } from '../../../shared/z-row-menu/z-row-menu';
+import { money, shortDate, UNIT_TYPE_LABEL, unitLabel } from '../../../shared/utils/format';
 import { ZSkeleton } from '../../../shared/z-skeleton/z-skeleton';
 
 type LoadState = 'loading' | 'ready' | 'error';
@@ -58,6 +62,9 @@ const EMPTY_DRAFT: UnitDraft = { type: 'UMBRELLA', identifier: '', dailyPrice: n
 const MIN_PRICE = 0.01;
 const PRICE_MESSAGE = 'El precio tiene que ser mayor que cero.';
 
+/** El identificador es texto libre, como lo llamen en el balneario (GH-68). */
+const MAX_IDENTIFIER = 20;
+
 /**
  * Las unidades del balneario (12.1): las carpas y las sombrillas del administrador. Se listan, se
  * crean, se les cambia el precio desde la fila y se bloquean o desbloquean (se deshace). Dar de baja
@@ -77,11 +84,14 @@ const PRICE_MESSAGE = 'El precio tiene que ser mayor que cero.';
     LucidePlus,
     LucideTent,
     LucideUmbrella,
+    RouterLink,
     ZAlert,
     ZBtn,
     ZEmpty,
     ZField,
+    ZFilters,
     ZProblem,
+    ZRowMenu,
     ZSkeleton,
   ],
   templateUrl: './units.html',
@@ -116,6 +126,31 @@ export class Units {
   /** Si el filtro se movió del de por defecto: si no, «Quitar los filtros» no tiene nada que hacer. */
   protected readonly hasFilters = computed(
     () => this.typeFilter().length > 0 || this.statusFilter() !== DEFAULT_STATUS_FILTER,
+  );
+
+  /** Cuántos filtros hay puestos, para el botón del celular: el tipo y el estado. */
+  protected readonly filterCount = computed(
+    () =>
+      (this.typeFilter().length > 0 ? 1 : 0) +
+      (this.statusFilter() !== DEFAULT_STATUS_FILTER ? 1 : 0),
+  );
+
+  /**
+   * Las acciones del menú de cada fila en el celular (GH-79): las mismas que los botones de la
+   * computadora. Se arman una vez por lista, no en cada vuelta de la plantilla.
+   */
+  protected readonly rowActions = computed(
+    () =>
+      new Map<number, RowAction[]>(
+        this.units().map((unit) => [
+          unit.idRentalUnit,
+          [
+            { label: 'Cambiar el precio', run: () => this.editPrice(unit) },
+            { label: unit.isBlocked ? 'Desbloquear' : 'Bloquear', run: () => this.askBlock(unit) },
+            { label: 'Dar de baja', danger: true, run: () => this.askRetire(unit) },
+          ],
+        ]),
+      ),
   );
 
   /** Las unidades que pasan los dos filtros. */
@@ -157,6 +192,9 @@ export class Units {
 
   protected readonly createForm = form(this.draft, (path) => {
     required(path.identifier, { message: 'Escribí el identificador de la unidad.' });
+    maxLength(path.identifier, MAX_IDENTIFIER, {
+      message: `El identificador puede tener hasta ${MAX_IDENTIFIER} caracteres.`,
+    });
     required(path.dailyPrice, { message: 'Escribí el precio por día.' });
     min(path.dailyPrice, MIN_PRICE, { message: PRICE_MESSAGE });
   });
@@ -234,6 +272,29 @@ export class Units {
 
   protected isRetired(unit: RentalUnit): boolean {
     return isRetired(unit);
+  }
+
+  /** «2 reservas por delante», junto al estado; nada si no tiene o si está dada de baja. */
+  protected upcomingLabel(unit: RentalUnit): string | null {
+    const count = unit.upcomingBookings ?? 0;
+    if (count === 0 || isRetired(unit)) return null;
+    return count === 1 ? '1 reserva por delante' : `${count} reservas por delante`;
+  }
+
+  /**
+   * El aviso de la confirmación de bloquear (GH-77): las reservas que ya tiene siguen valiendo.
+   * Sin reservas por delante, no hay nada que avisar.
+   */
+  protected blockWarning(unit: RentalUnit): string | null {
+    const count = unit.upcomingBookings ?? 0;
+    if (count === 0) return null;
+    const date = unit.nextBookingDate ? shortDate(unit.nextBookingDate) : null;
+    if (count === 1) {
+      const when = date ? ` (el ${date})` : '';
+      return `Tiene 1 reserva por delante${when}. Sigue valiendo: bloquear solo evita reservas nuevas.`;
+    }
+    const when = date ? ` (la próxima, el ${date})` : '';
+    return `Tiene ${count} reservas por delante${when}. Siguen valiendo: bloquear solo evita reservas nuevas.`;
   }
 
   /** Marca o desmarca un tipo del filtro, conservando el orden de los botones. */

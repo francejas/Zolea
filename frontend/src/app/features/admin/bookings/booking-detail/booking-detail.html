@@ -13,23 +13,13 @@
       </div>
     }
 
+    <!-- La de otro balneario responde igual que una que no existe: la página de error, sin decir de quién es. -->
     @case ('forbidden') {
-      <z-alert
-        variant="forbidden"
-        title="No tenés permiso para ver esta reserva"
-        text="Solo podés consultar las reservas de tu balneario."
-        actionLabel="Volver a reservas"
-        (action)="back()"
-      />
+      <app-error-page [code]="403" />
     }
 
     @case ('not-found') {
-      <z-empty
-        title="No encontramos esta reserva"
-        text="Revisá el enlace o volvé al listado."
-        actionLabel="Volver a reservas"
-        (action)="back()"
-      />
+      <app-error-page [code]="404" />
     }
 
     @case ('error') {
@@ -61,7 +51,7 @@
             @if (b.status !== 'CANCELED') {
               <!-- Una estadía terminada no se cancela: el botón ya lo dice, sin abrir nada. -->
               <z-btn
-                variant="danger"
+                variant="danger-outline"
                 [disabled]="dialogOpen() || stayEnded(b)"
                 [attr.title]="stayEnded(b) ? 'La estadía ya terminó: no se puede cancelar.' : null"
                 (click)="askCancel()"
@@ -141,6 +131,46 @@
               <p class="detail__muted">La estadía ya terminó. Cada persona muestra cuándo entró.</p>
             } @else if (stay() === 'upcoming') {
               <p class="detail__muted">La estadía todavía no empezó.</p>
+            }
+
+            @if (b.status === 'PENDING') {
+              <p class="detail__muted">
+                Los ingresos se registran cuando la reserva está confirmada.
+              </p>
+            } @else if (entriesError(); as message) {
+              <z-problem
+                title="No pudimos traer los ingresos"
+                [text]="message"
+                (retry)="loadEntries(b)"
+              />
+            } @else if (entries() === null) {
+              <div class="detail__entries" aria-busy="true" aria-label="Cargando los ingresos">
+                <z-skeleton width="60%" />
+                <z-skeleton width="40%" />
+              </div>
+            } @else if (entryGroups().length === 0) {
+              <!-- Si la estadía no empezó, ya lo dice arriba: no se repite. -->
+              @if (stay() !== 'upcoming') {
+                <p class="detail__muted">Todavía no entró nadie.</p>
+              }
+            } @else {
+              <ul class="detail__entries">
+                @for (group of entryGroups(); track group.idGuest) {
+                  <li>
+                    <p class="detail__entry-guest">{{ group.fullName }}</p>
+                    <ul class="detail__entry-times">
+                      @for (entry of group.entries; track entry.id) {
+                        <li>
+                          <time [attr.datetime]="entry.enteredAt">
+                            {{ moment(entry.enteredAt, todayIso()) }}
+                          </time>
+                          <span class="detail__muted"> · {{ entryMethod[entry.method] }}</span>
+                        </li>
+                      }
+                    </ul>
+                  </li>
+                }
+              </ul>
             }
 
             @if (b.status === 'CANCELED') {
@@ -267,7 +297,7 @@
                       </td>
 
                       <td data-label="Fecha">
-                        <span>{{ date(payment.paidAt) }}</span>
+                        <span>{{ tableDate(payment.paidAt) }}</span>
                       </td>
 
                       <td data-label="Estado">

@@ -21,13 +21,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Dar de alta un balneario es de la cuenta de Zolea, como el catálogo de servicios (15.7).
  *
  * <p>Antes lo podía hacer cualquier administrador: el de Mar del Plata podía sumar balnearios a la
- * portada. Es solo por la API; no tiene pantalla.
+ * portada. El alta crea también la cuenta de su administrador (#71): ver {@code ZoleaResortsTest}.
  */
 @AutoConfigureMockMvc
 @DisplayName("Alta de balnearios — solo la cuenta de Zolea")
 class ResortRegistrationTest extends IntegrationTest {
 
-    private static final String MOTIVO = "Los balnearios los da de alta Zolea.";
+    /** El 403 es genérico: dice que esa cuenta no puede, sin nombrar nada (desde el 26/11). */
+    private static final String MOTIVO = "No tenés permiso para realizar esta operación";
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtUtil jwtUtil;
@@ -38,7 +39,10 @@ class ResortRegistrationTest extends IntegrationTest {
 
     private static MockHttpServletRequestBuilder alta(String nombre) {
         return post("/api/resorts").contentType(MediaType.APPLICATION_JSON).content("""
-                {"name":"%s","location":"Pinamar","adminEmail":"nuevo@zolea.com"}""".formatted(nombre));
+                {"name":"%s","location":"Pinamar",
+                 "admin":{"firstName":"Nuevo","lastName":"Administrador","email":"nuevo@zolea.com",
+                          "phone":"+54 2254 555555","dni":"31222333","password":"provisoria1"}}"""
+                .formatted(nombre));
     }
 
     @Test
@@ -55,7 +59,7 @@ class ResortRegistrationTest extends IntegrationTest {
     }
 
     @Test
-    @DisplayName("el administrador de un balneario no da de alta otro: 403 con el motivo, y no se crea nada")
+    @DisplayName("el administrador de un balneario no da de alta otro: 403, y no se crea nada")
     void elAdministradorDeUnBalneario_noDaDeAlta() throws Exception {
         Client admin = anAdminOf(aResort());
         syncWithDatabase();

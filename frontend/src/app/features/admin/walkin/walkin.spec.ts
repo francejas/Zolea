@@ -35,6 +35,7 @@ const myResort: Resort = {
   name: 'Zolea Club de Playa',
   location: 'Mar del Plata, Buenos Aires',
   coverPhotoUrl: null,
+  photos: [],
   description: null,
   active: true,
   amenities: [],
@@ -45,7 +46,7 @@ const myResort: Resort = {
   ],
 };
 
-/** Los espacios de «$ 8.500,00» son no separables: se comparan como espacios comunes. */
+/** Los espacios de «$ 8.500» son no separables: se comparan como espacios comunes. */
 const text = (el: Element | null | undefined) =>
   (el?.textContent ?? '').replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -180,7 +181,7 @@ describe('WalkIn', () => {
     await chooseUnit('C-01');
 
     expect(summary()).toContain('Carpa C-01');
-    expect(summary()).toContain('$ 14.500,00');
+    expect(summary()).toContain('$ 14.500');
   });
 
   it('manda el titular, la unidad, las fechas y los acompañantes, sin clientId', async () => {
@@ -213,7 +214,7 @@ describe('WalkIn', () => {
     expect(text(tickets[0])).toContain('Juan Pérez');
     expect(text(tickets[1])).toContain('Ana Pérez');
     expect(text(page)).toContain('Reserva #0061 confirmada');
-    expect(text(page)).toContain('$ 8.500,00');
+    expect(text(page)).toContain('$ 8.500');
     expect(page.querySelector('form')).toBeNull();
 
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
@@ -305,14 +306,23 @@ describe('WalkIn', () => {
     expect(text(page)).toContain('El DNI son 7 u 8 números, sin puntos.');
   });
 
-  it('sin unidad no sale y lo pide en el resumen', async () => {
+  it('sin unidad el botón queda deshabilitado y dice qué falta, como el de la Ficha', async () => {
     await open();
     await type('#walkin-name', 'Juan Pérez');
     await type('#walkin-dni', '30111222');
-    await submit();
 
+    const confirm = () => page.querySelector<HTMLButtonElement>('form button[type="submit"]')!;
+    expect(confirm().disabled).toBe(true);
+    expect(text(confirm())).toBe('Elegí una unidad');
+
+    confirm().click();
+    await settle();
     http.expectNone(WALKIN);
-    expect(summary()).toContain('Elegí la unidad y las fechas para reservar.');
+
+    await chooseUnit('A-01');
+
+    expect(confirm().disabled).toBe(false);
+    expect(text(confirm())).toBe('Confirmar y cobrar');
   });
 
   it('la unidad ocupada en esas fechas muestra el error del backend y no confirma', async () => {

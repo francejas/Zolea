@@ -47,11 +47,19 @@
       }
     </header>
 
-    <div class="z-photo detail__photo">
-      @if (resort.coverPhotoUrl) {
-        <img [src]="resort.coverPhotoUrl" alt="" width="1400" height="533" />
-      }
-    </div>
+    @if (photoUrls().length > 0) {
+      <z-carousel
+        class="detail__gallery"
+        [photos]="photoUrls()"
+        [label]="'Fotos de ' + resort.name"
+      />
+    } @else {
+      <div class="z-photo detail__photo">
+        @if (resort.coverPhotoUrl) {
+          <img [src]="resort.coverPhotoUrl" alt="" width="1400" height="533" />
+        }
+      </div>
+    }
 
     <div class="detail__layout">
       <div class="detail__main">
@@ -118,6 +126,15 @@
 
         <section class="detail__section" aria-labelledby="detail-reviews-title">
           <h2 id="detail-reviews-title">Reseñas</h2>
+          <!-- El resumen automático (GH-69): viene con el balneario, ya escrito. Sin resumen, no va. -->
+          @if (resort.reviewSummary) {
+            <aside class="detail__voices" aria-labelledby="detail-voices-title">
+              <svg lucideQuote class="z-icon detail__voices-mark" aria-hidden="true"></svg>
+              <h3 id="detail-voices-title">Lo que dicen los clientes</h3>
+              <p class="detail__voices-text">{{ resort.reviewSummary }}</p>
+              <p class="detail__voices-note">Resumen automático de las reseñas, hecho con IA.</p>
+            </aside>
+          }
           <app-resort-reviews [resortId]="resort.idResort" />
         </section>
       </div>
@@ -139,7 +156,7 @@
                 ></span>
                 <div>
                   <strong>{{ typeName[unit.type] }} {{ unit.identifier }}</strong>
-                  <span>{{ rowOf(unit) }}{{ price(unit.dailyPrice) }} por día</span>
+                  <span>{{ rowOf(unit) }}{{ money(unit.dailyPrice) }} por día</span>
                 </div>
               </div>
             } @else {
@@ -151,7 +168,7 @@
             <dl class="z-book-card__lines">
               <div>
                 <dt>Precio por día</dt>
-                <dd>{{ selectedUnit() ? priceWithCents(selectedUnit()!.dailyPrice) : '—' }}</dd>
+                <dd>{{ selectedUnit() ? money(selectedUnit()!.dailyPrice) : '—' }}</dd>
               </div>
               <div>
                 <dt>Días</dt>

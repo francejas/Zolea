@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { environment } from '../../../../environments/environment';
 import { Me } from '../../../core/api/auth.models';
 import { RentalUnit, RentalUnitRequest } from '../../../core/api/resort.models';
@@ -56,6 +57,7 @@ describe('Units', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideRouter([]),
         { provide: SessionService, useValue: { user: signal<Me | null>(admin) } },
       ],
     }).compileComponents();
@@ -146,7 +148,7 @@ describe('Units', () => {
       expect(cells(rowOf('C-01')).slice(0, 4)).toEqual([
         'C-01',
         'Carpa',
-        expect.stringContaining('14.500,00'),
+        expect.stringContaining('14.500'),
         'Disponible',
       ]);
       expect(page.querySelector('.units__summary')!.textContent).toContain(
@@ -238,6 +240,15 @@ describe('Units', () => {
         'Escribí el identificador de la unidad.',
         'Escribí el precio por día.',
       ]);
+    });
+
+    it('un identificador de más de 20 caracteres no envía y lo dice en su campo', async () => {
+      await fillCreate('Carpa del fondo número 12', '9000');
+      await submitCreate();
+      await fixture.whenStable();
+
+      http.expectNone(API);
+      expect(errorOf('unit-identifier')).toBe('El identificador puede tener hasta 20 caracteres.');
     });
 
     it('un identificador repetido en el balneario se marca en su campo', async () => {
@@ -334,7 +345,7 @@ describe('Units', () => {
       await fixture.whenStable();
 
       expect(page.querySelector('#unit-new-price')).toBeNull();
-      expect(cells(rowOf('A-01'))[2]).toContain('9.000,00');
+      expect(cells(rowOf('A-01'))[2]).toContain('9.000');
     });
 
     it('con precio 0 no envía', async () => {
@@ -376,7 +387,7 @@ describe('Units', () => {
       await fixture.whenStable();
 
       expect(page.querySelector('#unit-new-price')).toBeNull();
-      expect(cells(rowOf('A-01'))[2]).toContain('8.500,00');
+      expect(cells(rowOf('A-01'))[2]).toContain('8.500');
     });
   });
 
@@ -462,6 +473,77 @@ describe('Units', () => {
       expect(rowOf('A-01').querySelector('.z-status')!.textContent).toContain('Disponible');
     });
   });
+
+  describe('reservas por delante', () => {
+    const conReservas = unit({
+      idRentalUnit: 5,
+      identifier: 'B-02',
+      upcomingBookings: 2,
+      nextBookingDate: '2026-12-14',
+    });
+    const conUna = unit({
+      idRentalUnit: 6,
+      identifier: 'B-03',
+      upcomingBookings: 1,
+      nextBookingDate: '2026-12-01',
+    });
+    const sinReservas = unit({ upcomingBookings: 0, nextBookingDate: null });
+
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 10, 27, 12));
+      await respondWith([sinReservas, conReservas, conUna]);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const dialog = () => page.querySelector<HTMLDialogElement>('dialog')!;
+    const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
+
+    async function askBlock(identifier: string): Promise<void> {
+      Array.from(rowOf(identifier).querySelectorAll('button'))
+        .find((b) => b.textContent!.includes('Bloquear'))!
+        .click();
+      await fixture.whenStable();
+    }
+
+    it('la tabla dice cuántas tiene junto al estado, y nada si no tiene', () => {
+      const upcoming = (identifier: string) =>
+        rowOf(identifier).querySelector('td[data-label="Estado"] .units__upcoming')?.textContent;
+
+      expect(upcoming('B-02')).toBe('2 reservas por delante');
+      expect(upcoming('B-03')).toBe('1 reserva por delante');
+      expect(upcoming('A-01')).toBeUndefined();
+      expect(cells(rowOf('A-01'))[3]).toBe('Disponible');
+    });
+
+    it('bloquear una unidad con reservas avisa cuántas, la próxima y que siguen valiendo', async () => {
+      await askBlock('B-02');
+
+      expect(text(dialog())).toContain(
+        'Tiene 2 reservas por delante (la próxima, el lun 14 dic). Siguen valiendo: bloquear solo evita reservas nuevas.',
+      );
+    });
+
+    it('con una sola, lo dice en singular', async () => {
+      await askBlock('B-03');
+
+      expect(text(dialog())).toContain(
+        'Tiene 1 reserva por delante (el mar 1 dic). Sigue valiendo: bloquear solo evita reservas nuevas.',
+      );
+    });
+
+    it('bloquear una sin reservas no muestra el aviso', async () => {
+      await askBlock('A-01');
+
+      expect(dialog().textContent).toContain('¿Bloqueás la Sombrilla A-01?');
+      expect(dialog().textContent).not.toContain('por delante');
+      expect(dialog().textContent).not.toContain('reservas que ya tiene');
+    });
+  });
+
   describe('filtrar', () => {
     beforeEach(async () => {
       await respondWith([sombrilla, carpa, bloqueada, dadaDeBaja]);
@@ -592,6 +674,17 @@ describe('Units', () => {
         .filter((b) => b.textContent!.includes('Dar de baja'))
         .at(-1)!;
 
+    it('en la fila es un botón de texto rojo, y el que confirma va relleno', async () => {
+      const retire = Array.from(rowOf('A-01').querySelectorAll('button')).find((b) =>
+        b.textContent!.includes('Dar de baja'),
+      )!;
+      expect(retire.classList).toContain('z-btn--danger-text');
+
+      await ask('A-01');
+
+      expect(confirm().classList).toContain('z-btn--danger');
+    });
+
     it('pide confirmación, avisa que es definitivo y, si se vuelve atrás, no manda nada', async () => {
       await ask('A-01');
 
@@ -680,6 +773,84 @@ describe('Units', () => {
       button('Ver las dadas de baja')!.click();
       await fixture.whenStable();
       expect(rows().map((row) => cells(row)[0])).toEqual(['A-08']);
+    });
+  });
+
+  describe('en el celular (GH-79)', () => {
+    beforeEach(async () => {
+      await respondWith([sombrilla, bloqueada, dadaDeBaja]);
+    });
+
+    const menuOf = (identifier: string) =>
+      rowOf(identifier).querySelector<HTMLButtonElement>('.z-row-menu__trigger');
+    const menuItems = (identifier: string) =>
+      Array.from(rowOf(identifier).querySelectorAll('.z-row-menu__item')).map((b) =>
+        b.textContent!.trim(),
+      );
+
+    async function openMenu(identifier: string): Promise<void> {
+      menuOf(identifier)!.click();
+      await fixture.whenStable();
+    }
+
+    function choose(identifier: string, label: string): void {
+      Array.from(rowOf(identifier).querySelectorAll<HTMLButtonElement>('.z-row-menu__item'))
+        .find((b) => b.textContent!.trim() === label)!
+        .click();
+    }
+
+    it('la tabla es compacta y los filtros van en el plegable «Filtros», que cuenta los puestos', async () => {
+      expect(page.querySelector('table')!.classList).toContain('z-table--compact');
+      const filters = page.querySelector('z-filters')!;
+      expect(filters.querySelector('.units__type-filter')).not.toBeNull();
+      expect(filters.querySelector('#filter-status')).not.toBeNull();
+      expect(page.querySelector('.z-filters__count')).toBeNull();
+
+      const select = page.querySelector<HTMLSelectElement>('#filter-status')!;
+      select.value = 'BLOCKED';
+      select.dispatchEvent(new Event('change'));
+      page.querySelector<HTMLInputElement>('.units__type-filter input[value="TENT"]')!.click();
+      await fixture.whenStable();
+
+      expect(page.querySelector('.z-filters__count')!.textContent!.trim()).toBe('2 puestos');
+    });
+
+    it('cada fila en servicio tiene su menú de acciones, con el nombre de la unidad', async () => {
+      expect(menuOf('A-01')!.getAttribute('aria-label')).toBe('Acciones de Sombrilla A-01');
+
+      await openMenu('A-01');
+      expect(menuItems('A-01')).toEqual(['Cambiar el precio', 'Bloquear', 'Dar de baja']);
+
+      await openMenu('A-08');
+      expect(menuItems('A-08')).toEqual(['Cambiar el precio', 'Desbloquear', 'Dar de baja']);
+    });
+
+    it('una dada de baja no tiene menú', async () => {
+      const select = page.querySelector<HTMLSelectElement>('#filter-status')!;
+      select.value = 'ALL';
+      select.dispatchEvent(new Event('change'));
+      await fixture.whenStable();
+
+      expect(menuOf('A-09')).toBeNull();
+    });
+
+    it('Bloquear desde el menú abre la misma confirmación', async () => {
+      await openMenu('A-01');
+      choose('A-01', 'Bloquear');
+      await fixture.whenStable();
+
+      const dialog = page.querySelector<HTMLDialogElement>('dialog')!;
+      expect(dialog.hasAttribute('open')).toBe(true);
+      expect(dialog.textContent).toContain('¿Bloqueás la Sombrilla A-01?');
+    });
+
+    it('Cambiar el precio desde el menú abre el campo en la fila', async () => {
+      await openMenu('A-01');
+      choose('A-01', 'Cambiar el precio');
+      await fixture.whenStable();
+
+      expect(rowOf('A-01').querySelector('#unit-new-price')).not.toBeNull();
+      expect(rowOf('A-01').classList).toContain('is-editing');
     });
   });
 });

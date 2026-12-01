@@ -9,34 +9,26 @@ Proyecto académico · Programación 4 · Universidad Tecnológica Nacional (UTN
 
 Zolea es una plataforma completa para la administración de balnearios y la reserva de carpas y sombrillas. Los clientes pueden explorar balnearios, elegir su unidad en un mapa interactivo, pagar online con MercadoPago y acceder al balneario con un código QR. Los administradores cuentan con un panel completo para gestionar reservas, unidades, precios y validar el ingreso de huéspedes.
 
-### Sobre esta versión (v2)
-
-Este repositorio es la **segunda versión**, y lo que cambia es el backend: se reescribieron las
-reglas del negocio, los permisos, las relaciones entre entidades y el cobro, con una batería de
-pruebas automáticas que los sostienen. El detalle de qué se arregló y por qué está en
+El backend está hecho en Spring Boot y el frontend en Angular 22, los dos en este repositorio: el
+frontend vive en `frontend/`. Las reglas del negocio, los permisos y el cobro están cubiertos por
+pruebas automáticas, y el porqué de cada decisión de arquitectura está en
 [docs/decisiones.md](docs/decisiones.md).
 
-**El frontend está hecho en Angular 22 y vive en `frontend/`, en este mismo repositorio.**
-
-La interfaz de la **v1 en React**, que ocupaba esa carpeta, se quitó de acá: ya no funciona contra
-este backend —cada administrador ve solo su balneario, `ResortResponse` cambió de campos, los
-errores traen el detalle por campo— y sigue publicada en el repositorio del proyecto anterior,
-[francejas/BeachG.v2](https://github.com/francejas/BeachG.v2), como referencia de las pantallas.
-
-Para consumir esta API desde el frontend, la guía es
+Para consumir la API desde el frontend, la guía es
 [docs/guia-frontend.md](docs/guia-frontend.md).
 
 ---
 
 ## 🌐 Demo
 
-Las direcciones de abajo son el despliegue de la **v1**, que sigue en pie. La v2 todavía no
-tiene despliegue propio.
+Zolea no tiene despliegue público: se levanta en la computadora. El backend, como se explica en
+«Instalación y desarrollo local», más abajo; el frontend, como dice
+[frontend/README.md](frontend/README.md). Con todo corriendo:
 
 | Recurso | URL |
 |---|---|
-| Frontend de la v1 — despliegue viejo, queda como muestra de las pantallas | [beach-g.vercel.app](https://beach-g.vercel.app) |
-| API Swagger (local) | `http://localhost:8080/swagger-ui/index.html` |
+| Frontend | `http://localhost:4200` |
+| API Swagger | `http://localhost:8080/swagger-ui/index.html` |
 
 ### Cuentas de prueba
 
@@ -93,6 +85,7 @@ para el catálogo de servicios y el alta de balnearios.
 - Ingreso al balneario con **código QR** generado automáticamente por huésped
 - Panel personal con reservas activas, próximas e historial completo
 - Visualización del estado de cada reserva (pendiente, confirmada, cancelada)
+- **Resumen de las reseñas** en la ficha («Lo que dicen los clientes») y **búsqueda con una frase** en la portada, con la IA de Gemini (ver [IA con Gemini](#6-opcional-ia-con-gemini))
 
 ### Para administradores
 - **Dashboard** con métricas en tiempo real: reservas del día, unidades libres, ingresos del mes
@@ -224,8 +217,14 @@ http://localhost:8080/swagger-ui/index.html
 | `GET` | `/api/resorts` | — | Listar balnearios; con filtros, los que tienen lugar (`q`, `from`, `to`, `type`, `maxPrice`, `amenityIds`) |
 | `GET` | `/api/resorts/{id}` | — | Detalle + unidades del balneario |
 | `GET` | `/api/resorts/{id}/occupied-units` | — | Unidades ocupadas entre `from` y `to` |
+| `POST` | `/api/resorts/search/interpret` | — | Los filtros de `GET /api/resorts` que salen de una frase, con la IA. `503` si la IA no está disponible |
 | `GET` | `/api/resorts/my` | ADMIN | Mi balneario |
 | `PUT` | `/api/resorts/my` | ADMIN | Actualizar datos del balneario |
+| `PUT` | `/api/resorts/my/plan` | ADMIN | Guardar el plano: la casilla de cada unidad en la grilla |
+| `POST` | `/api/resorts/my/photos` | ADMIN | Subir fotos (multipart, jpg, png o webp de hasta 5 MB, hasta 10 por balneario) |
+| `PUT` | `/api/resorts/my/photos/order` | ADMIN | Ordenar las fotos; la primera es la portada |
+| `DELETE` | `/api/resorts/my/photos/{photoId}` | ADMIN | Borrar una foto |
+| `GET` | `/api/resorts/{id}/photos/{photoId}` | — | Ver una foto |
 | `POST` | `/api/resorts` | Cuenta de Zolea | Dar de alta un balneario. El administrador de un balneario recibe `403` |
 | `PUT` | `/api/resorts/{id}` | ADMIN del balneario | Actualizar balneario por ID |
 | `PUT` | `/api/resorts/{id}/inactive` | ADMIN del balneario | Desactivar balneario |
@@ -252,7 +251,7 @@ http://localhost:8080/swagger-ui/index.html
 | `POST`, `PUT`, `DELETE` | `/api/amenities` | Cuenta de Zolea | Administrar el catálogo de servicios. El administrador de un balneario recibe `403`: elige los suyos en `PUT /api/resorts/my` |
 
 **DUEÑO o ADMIN** quiere decir que el recurso solo lo ve quien es su titular, o el administrador
-del balneario de la reserva; el de otro balneario recibe `403` (RNF03). **DUEÑO** es solo el
+del balneario de la reserva; el de otro balneario recibe `404`, igual que si no existiera (RNF03). **DUEÑO** es solo el
 titular, también cuando quien pide es un administrador. La matriz de accesos cruzados
 (`CrossAccessMatrixTest`) prueba cada una de estas operaciones sin token, con un cliente ajeno, con
 el administrador de otro balneario y con quien sí puede. Los endpoints de MercadoPago son públicos porque quien los
@@ -298,11 +297,14 @@ MP_ACCESS_TOKEN=TEST-xxxxxxxxxxxxxxxxxxxx
 # URL pública del backend — usá ngrok para desarrollo local
 NGROK_BASE_URL=https://xxxx.ngrok-free.app
 
-# URL del frontend — 4200 es el puerto de Angular (3000 era el del frontend de la v1)
+# URL del frontend — 4200 es el puerto de Angular
 FRONTEND_URL=http://localhost:4200
 
 # JWT — usá una clave larga y aleatoria en producción
 JWT_SECRET=tu_clave_secreta_muy_larga_aqui
+
+# Gemini (opcional) — sin clave, la app anda igual, sin el resumen ni la búsqueda con una frase
+GEMINI_API_KEY=
 ```
 
 ### 3. Levantar el backend con Docker
@@ -357,6 +359,47 @@ ngrok http 8080
 # Copiá la URL HTTPS generada → pegála en NGROK_BASE_URL del .env
 # Reiniciá el backend: docker-compose restart backend
 ```
+
+### 6. (Opcional) IA con Gemini
+
+El resumen de las reseñas de la ficha («Lo que dicen los clientes») y la búsqueda con una frase de
+la portada («Contanos qué buscás») usan la API de Gemini, en su nivel gratuito. Sin clave, la
+aplicación anda igual: la ficha no muestra el resumen y la portada avisa y sigue con los filtros.
+
+1. Entrá a [Google AI Studio](https://aistudio.google.com/apikey) con una cuenta de Google y
+   aceptá los términos.
+2. Tocá **Create API key** (Crear clave de API). Si te pide un proyecto, creá uno nuevo o elegí uno
+   tuyo. No hace falta cargar una tarjeta: el nivel gratuito alcanza.
+3. Copiá la clave y pegala en el `.env` de la raíz: `GEMINI_API_KEY=la-clave`. La clave no se
+   commitea ni se comparte.
+4. Reiniciá el backend. En el log ya no aparece «La IA está apagada». También anda con Docker:
+   `docker-compose.yml` le pasa `GEMINI_API_KEY` al contenedor desde el `.env`.
+
+Para comprobar las dos funciones:
+
+- **Búsqueda con una frase:** en la portada, escribí en «Contanos qué buscás» algo como «carpa en
+  Mar del Plata el finde que viene, con pileta» y tocá «Armar la búsqueda». Los filtros se completan
+  solos (fechas, tipo, servicios) y quedan a la vista para corregirlos. También se puede probar en
+  Swagger con `POST /api/resorts/search/interpret`.
+- **Resumen de las reseñas:** con un cliente, calificá una estadía terminada (o editá una reseña) y
+  abrí la ficha de ese balneario: arriba de las reseñas aparece «Lo que dicen los clientes». Se genera
+  aparte, así que puede tardar unos segundos en aparecer; recargá la ficha.
+
+Lo que hay que saber:
+
+- **Solo datos públicos.** En el nivel gratuito Google usa lo que se le manda para mejorar sus
+  productos y puede leerlo una persona. Por eso a Gemini van solo el texto y el puntaje de cada
+  reseña, la frase de la búsqueda, la fecha de hoy y el catálogo de servicios; nunca un nombre ni
+  datos de una cuenta. Cada pedido además le pide que no lo guarde (`store: false`).
+- **Límites.** Google no los publica: rondan los 15 pedidos por minuto y los 500 por día. Si se
+  acaban, la búsqueda con una frase responde `503` y el resumen queda como estaba; el cupo del día
+  vuelve a las 05:00 de Argentina.
+- **Apagarla** (por ejemplo, en una demo): `zolea.ai.enabled=false` en el `.env`, o la variable de
+  entorno `ZOLEA_AI_ENABLED=false`.
+- **El modelo** es `gemini-3.5-flash-lite` (`zolea.ai.model`). Los modelos cambian de nombre cada
+  pocos meses: si Google lo da de baja, se cambia esa propiedad. La versión de la API es
+  `zolea.ai.api-version` (`v1`); si el modelo o la salida con esquema dejaran de andar ahí, se pasa a
+  `v1beta`.
 
 ---
 
@@ -423,6 +466,10 @@ clientes ni balnearios. Cada balneario elige cuáles servicios ofrece en Mi baln
 | `NGROK_BASE_URL` | URL HTTPS pública del backend (callbacks de MercadoPago) |
 | `FRONTEND_URL` | URL del frontend, adonde vuelve el cliente después de pagar. Por defecto `http://localhost:4200`, el puerto de Angular |
 | `JWT_SECRET` | Clave para firmar JWT (mín. 32 caracteres) |
+| `GEMINI_API_KEY` | Clave de la API de Gemini, de Google AI Studio. Opcional: sin ella no hay resumen de reseñas ni búsqueda con una frase |
+| `zolea.ai.enabled` | `false` apaga la IA aunque haya clave. Por defecto `true` (también `ZOLEA_AI_ENABLED`) |
+| `zolea.ai.model` | El modelo de Gemini. Por defecto `gemini-3.5-flash-lite` |
+| `zolea.ai.api-version` | La versión de la API de Gemini. Por defecto `v1` |
 
 ---
 

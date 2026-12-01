@@ -2,19 +2,21 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { LucideChevronLeft, LucideDynamicIcon, LucideMapPin } from '@lucide/angular';
+import { LucideChevronLeft, LucideDynamicIcon, LucideMapPin, LucideQuote } from '@lucide/angular';
 import { catchError, map, of, switchMap, tap } from 'rxjs';
 import { RentalUnit, Resort, UnitType } from '../../../core/api/resort.models';
 import { ResortsApi } from '../../../core/api/resorts.api';
 import { SessionService } from '../../../core/session/session.service';
 import { ResortPlan } from '../../../shared/resort-plan/resort-plan';
 import { occupiedDays, totalPrice, validRange } from '../../../shared/utils/days';
+import { money } from '../../../shared/utils/format';
 import { ZAlert } from '../../../shared/z-alert/z-alert';
 import { ZDateRange } from '../../../shared/z-date-range/z-date-range';
 import { ZEmpty } from '../../../shared/z-empty/z-empty';
 import { ZProblem } from '../../../shared/z-problem/z-problem';
 import { ZRating } from '../../../shared/z-rating/z-rating';
 import { ZSkeleton } from '../../../shared/z-skeleton/z-skeleton';
+import { ZCarousel } from '../../../shared/z-carousel/z-carousel';
 import { ZDirections } from '../../../shared/z-directions/z-directions';
 import { amenityIcon } from '../../../shared/utils/amenity-icons';
 import { ResortReviews } from '../resort-reviews/resort-reviews';
@@ -33,15 +35,6 @@ const sameQuery = (a: OccupiedQuery | null, b: OccupiedQuery | null) =>
 
 const TYPE_NAME: Record<UnitType, string> = { UMBRELLA: 'Sombrilla', TENT: 'Carpa' };
 
-/** «$ 8.500»: para los precios sueltos. */
-const pesos = new Intl.NumberFormat('es-AR', {
-  style: 'currency',
-  currency: 'ARS',
-  maximumFractionDigits: 0,
-});
-/** «$ 25.500,00»: para lo que se cobra, con centavos como en el diseño. */
-const pesosCents = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' });
-
 /**
  * La Ficha de un balneario (`/resorts/:id`): cómo es, qué ofrece y dónde se elige el lugar. Es
  * pública. Al elegir fechas y una unidad muestra el total y lleva a Reservar, que recibe lo elegido
@@ -56,6 +49,7 @@ const pesosCents = new Intl.NumberFormat('es-AR', { style: 'currency', currency:
     LucideChevronLeft,
     LucideDynamicIcon,
     LucideMapPin,
+    LucideQuote,
     ResortPlan,
     ResortReviews,
     RouterLink,
@@ -66,6 +60,7 @@ const pesosCents = new Intl.NumberFormat('es-AR', { style: 'currency', currency:
     ZRating,
     ZSkeleton,
     ZDirections,
+    ZCarousel,
   ],
   styleUrl: './resort-detail.scss',
   templateUrl: './resort-detail.html',
@@ -80,6 +75,10 @@ export class ResortDetail {
 
   readonly status = signal<Status>('loading');
   readonly resort = signal<Resort | null>(null);
+  /** Las fotos subidas, en su orden (GH-67). Sin fotos, arriba va la portada de siempre. */
+  protected readonly photoUrls = computed(
+    () => this.resort()?.photos?.map((photo) => photo.url) ?? [],
+  );
 
   /** `?from=` y `?to=`, las fechas con que se llega desde la búsqueda de la Portada. */
   readonly fromParam = input<string | undefined>(undefined, { alias: 'from' });
@@ -124,7 +123,7 @@ export class ResortDetail {
     const from = this.from();
     const to = this.to();
     return unit && from && to && this.days() > 0
-      ? pesosCents.format(totalPrice(unit.dailyPrice, from, to))
+      ? money(totalPrice(unit.dailyPrice, from, to))
       : '—';
   });
 
@@ -248,15 +247,7 @@ export class ResortDetail {
     void this.router.navigate(['/']);
   }
 
-  /** El precio de una unidad suelta, sin centavos: «$ 8.500». */
-  protected price(value: number): string {
-    return pesos.format(value);
-  }
-
-  /** El precio por día con centavos, como se cobra. */
-  protected priceWithCents(value: number): string {
-    return pesosCents.format(value);
-  }
+  protected readonly money = money;
 
   /** «Fila A · » para las unidades con identificador A-03; nada para las demás. */
   protected rowOf(unit: RentalUnit): string {

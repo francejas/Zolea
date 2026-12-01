@@ -1,6 +1,8 @@
 package com.zolea.backend.repositories;
 
+import com.zolea.backend.ai.ReviewForSummary;
 import com.zolea.backend.models.Review;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -46,4 +48,15 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
             + "FROM Review r JOIN r.booking b JOIN b.rentalUnit u "
             + "WHERE u.resort.idResort IN :resortIds GROUP BY u.resort.idResort")
     List<ResortRating> findRatingsByResort(@Param("resortIds") Collection<Long> resortIds);
+
+    /**
+     * Lo que se manda para el resumen de un balneario (GH-69): el puntaje y el comentario de las
+     * reseñas que tienen comentario, de la más nueva a la más vieja. Sale solo eso, sin el cliente:
+     * a la IA no le llega quién escribió cada una.
+     */
+    @Query("SELECT new com.zolea.backend.ai.ReviewForSummary(r.rating, r.comment) "
+            + "FROM Review r JOIN r.booking b JOIN b.rentalUnit u "
+            + "WHERE u.resort.idResort = :resortId AND r.comment IS NOT NULL "
+            + "ORDER BY r.createdAt DESC, r.idReview DESC")
+    List<ReviewForSummary> findForSummary(@Param("resortId") Long resortId, Pageable page);
 }

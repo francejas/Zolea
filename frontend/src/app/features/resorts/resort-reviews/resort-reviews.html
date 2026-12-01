@@ -19,22 +19,88 @@
     @if (reviews().length === 0) {
       <p class="reviews__none">Todavía nadie calificó este balneario.</p>
     } @else {
-      <ul class="reviews__list">
-        @for (review of reviews(); track $index) {
-          <li class="reviews__item">
-            <z-rating [value]="review.rating" />
-            @if (review.comment) {
-              <p class="reviews__comment">{{ review.comment }}</p>
+      <div class="reviews__tools">
+        <!-- Una barra por cantidad de estrellas: dice cuántas hay y, tocada, filtra por esas. -->
+        <div class="reviews__summary" role="group" aria-label="Filtrar por estrellas">
+          <button
+            #allButton
+            class="reviews__all"
+            type="button"
+            [attr.aria-pressed]="stars() === null"
+            (click)="filterBy(null)"
+          >
+            Todas <span class="reviews__count">{{ reviews().length }}</span>
+          </button>
+          @for (row of summary(); track row.stars) {
+            <button
+              class="reviews__bar"
+              type="button"
+              [attr.data-stars]="row.stars"
+              [attr.aria-pressed]="stars() === row.stars"
+              (click)="filterBy(row.stars)"
+            >
+              <span class="reviews__bar-label">
+                <svg lucideStar class="z-icon z-icon--s" aria-hidden="true"></svg>
+                {{ starsLabel(row.stars) }}
+              </span>
+              <span class="reviews__track" aria-hidden="true">
+                <span class="reviews__fill" [style.width.%]="row.percent"></span>
+              </span>
+              <span class="reviews__count">{{ row.count }}</span>
+            </button>
+          }
+        </div>
+
+        <div class="reviews__sort">
+          <label class="z-field__label" for="reviews-sort">Ordenar por</label>
+          <select id="reviews-sort" class="z-input" (change)="onSort($event)">
+            @for (option of sorts; track option.value) {
+              <option [value]="option.value" [selected]="sort() === option.value">
+                {{ option.label }}
+              </option>
             }
-            <p class="reviews__byline">
-              {{ author(review) }} · {{ date(review) }}
-              @if (review.updatedAt) {
-                · editada
+          </select>
+        </div>
+      </div>
+
+      <!-- Lo que queda a la vista, para el lector de pantalla y para quien mira. -->
+      <p class="reviews__status" role="status">{{ status() }}</p>
+
+      @if (matching().length === 0) {
+        <div class="reviews__empty">
+          <p>No hay reseñas de {{ starsLabel(stars()!) }}.</p>
+          <button class="z-btn z-btn--secondary z-btn--compact" type="button" (click)="showAll()">
+            Ver todas
+          </button>
+        </div>
+      } @else {
+        <ul #list class="reviews__list">
+          @for (review of visible(); track $index) {
+            <li class="reviews__item" tabindex="-1">
+              <z-rating [value]="review.rating" />
+              @if (review.comment) {
+                <p class="reviews__comment">{{ review.comment }}</p>
               }
-            </p>
-          </li>
+              <p class="reviews__byline">
+                {{ author(review) }} · {{ date(review) }}
+                @if (review.updatedAt) {
+                  · editada
+                }
+              </p>
+            </li>
+          }
+        </ul>
+
+        @if (remaining() > 0) {
+          <button
+            class="z-btn z-btn--secondary z-btn--compact reviews__more"
+            type="button"
+            (click)="showMore()"
+          >
+            Ver más
+          </button>
         }
-      </ul>
+      }
     }
   }
 }

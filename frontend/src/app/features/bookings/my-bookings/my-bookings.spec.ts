@@ -169,11 +169,28 @@ describe('MyBookings', () => {
       const card = page.querySelector('.z-booking-card')!;
       expect(card.textContent).toContain('Zolea Club de Playa');
       expect(card.textContent).toContain('Sombrilla A-03');
-      expect(card.textContent).toContain('jue 15 ene → sáb 17 ene · 3 días');
+      expect(card.textContent).toContain('15 → 17 ene · 3 días');
       expect(card.querySelector('.z-status')!.textContent).toContain('Confirmada');
       expect(card.querySelector('.z-total')!.textContent!.replace(/\s/g, ' ')).toContain(
-        '$ 36.000,00',
+        '$ 36.000',
       );
+    });
+
+    it('una estadía que terminó se ve distinta de una que viene: espuma y «Terminada» (GH-80)', async () => {
+      await respondWith(mixed);
+
+      const upcoming = page.querySelector('.z-booking-card')!;
+      expect(upcoming.classList).not.toContain('z-booking-card--past');
+      expect(upcoming.querySelector('.z-status')!.textContent!.trim()).toBe('Confirmada');
+
+      await open('Pasadas');
+      const past = page.querySelector('.z-booking-card')!;
+      expect(past.classList).toContain('z-booking-card--past');
+      const status = past.querySelector('.z-status')!;
+      expect(status.textContent!.trim()).toBe('Terminada');
+      expect(status.classList).toContain('z-status--neutral');
+      // Cambia solo lo que se ve: sigue siendo una confirmada, con su reserva y su reseña.
+      expect(link('Ver reserva')?.getAttribute('href')).toBe('/bookings/4');
     });
 
     it('confirmada: lleva a las entradas; si ya pasó, a la reserva', async () => {
@@ -203,7 +220,7 @@ describe('MyBookings', () => {
       const refunds = Array.from(page.querySelectorAll('.z-booking-card__refund')).map((p) =>
         p.textContent!.replace(/\s+/g, ' ').trim(),
       );
-      expect(refunds).toEqual(['Se reintegraron $ 25.500,00.', 'Sin reintegro: no estaba paga.']);
+      expect(refunds).toEqual(['Se reintegraron $ 25.500.', 'Sin reintegro: no estaba paga.']);
     });
 
     it('una que no está cancelada no habla de reintegro', async () => {

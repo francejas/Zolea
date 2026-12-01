@@ -48,6 +48,11 @@ Authorization: Bearer eyJ...
 
 **Dura una hora.** Cuando vence, la API responde `401` y hay que volver a iniciar sesión.
 
+**Una cuenta desactivada** por la cuenta de Zolea (#72) no ingresa: con la contraseña correcta, el
+login responde `401` con `"Tu cuenta está desactivada. Escribinos para reactivarla."`; con una
+equivocada, el mensaje de siempre, para no revelar qué emails existen. Si tenía la sesión abierta,
+su token deja de valer en el pedido siguiente (`401`), aunque no haya vencido.
+
 ### Al recargar la página
 
 El token sobrevive en `localStorage`, pero el resto del estado no. En lugar de guardar el usuario
@@ -90,7 +95,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 ```
 
 Distinguir 401 de 403 es lo que evita el error clásico: mandar al login a alguien que **sí** está
-logueado y solo intentó abrir algo ajeno.
+logueado y solo intentó abrir algo que su tipo de cuenta no puede usar.
 
 ---
 
@@ -119,10 +124,15 @@ a los controles del formulario.
 |---|---|---|
 | **400** | Una regla rechazó el pedido, o el pedido está mal armado | Mostrar `error`, y marcar los controles de `campos` si viene |
 | **401** | Falta el token o venció | Limpiar la sesión e ir al login |
-| **403** | El recurso existe, pero no es tuyo | Mostrar «no tenés permiso». **No** desloguear |
-| **404** | No existe | Pantalla de «no encontrado» |
+| **403** | Tu tipo de cuenta no puede hacer esto: un cliente en un endpoint de administrador, el administrador de un balneario en algo de la cuenta de Zolea. El texto es siempre el mismo | La página de error 403, «No tenés acceso a esta página». **No** desloguear |
+| **404** | No existe, **o no es tuyo**: las dos cosas responden igual, con el mismo texto | La página de error 404, «No encontramos esta página». Nunca decir de quién es |
 | **409** | Era válido al comprobarlo y dejó de serlo al guardar | Mostrar `error`: alguien se adelantó |
 | **502** | MercadoPago no respondió | Ofrecer reintentar el pago |
+| **503** | La IA no está disponible: sin clave, apagada, sin cuota o Gemini caído (solo `POST /api/resorts/search/interpret`) | Avisar y seguir con los filtros de siempre |
+
+**Desde el 26/11, lo ajeno responde como lo que no existe.** Antes, una reserva de otro respondía
+`403` y una que no existe, `404`: probando números se sabía qué reservas había. Ahora la pantalla
+no puede distinguirlos, y no tiene que intentarlo.
 
 Un pedido mal armado nunca responde `500` (RNF06): un id que no es un número
 (`GET /api/bookings/abc`), un cuerpo que no es JSON válido, un parámetro obligatorio que falta o un
@@ -134,30 +144,58 @@ es una lista cerrada, el mensaje trae los valores posibles. Un `500` es siempre 
 ## 4. Quién puede hacer qué
 
 - Un **cliente** solo accede a sus propias reservas y a su propio perfil. Los ids son consecutivos,
-  y pedir el de otro devuelve `403` — no hace falta ocultarlo en la interfaz por seguridad, pero sí
-  para no mostrar botones que van a fallar.
+  y pedir el de otro devuelve `404`, con el mismo texto que uno que no existe — no hace falta
+  ocultarlo en la interfaz por seguridad, pero sí para no mostrar botones que van a fallar.
 - Un **administrador** ve y toca solo **su** balneario: sus unidades, las reservas hechas en ellas y
   los clientes que reservaron ahí. **No existe un administrador que vea todo**: si una cuenta con rol
-  ADMIN no tiene balneario asignado, esos tres listados responden `403` con el motivo, en vez de
-  devolver el sistema entero. Lo mismo al tocar algo por id: editar, desactivar o reactivar otro
-  balneario, ver una reserva de otro balneario, sus condiciones de cancelación o su link de pago, y
-  la reserva de mostrador sobre una unidad ajena responden `403`.
+  ADMIN no tiene balneario asignado, esos tres listados responden `403`, en vez de devolver el
+  sistema entero. Lo de otro balneario responde `404`, igual que lo que no existe: editar,
+  desactivar o reactivar otro balneario, ver una reserva de otro balneario, cancelarla, sus
+  condiciones de cancelación o su link de pago, tocar o crear una unidad en otro balneario y la
+  reserva de mostrador sobre una unidad ajena.
 - El **catálogo de servicios** (`POST`, `PUT` y `DELETE` en `/api/amenities`) lo administra solo
   **la cuenta de Zolea**: el ADMIN sin balneario (`zolea@zolea.com` en la demo). El administrador
-  de un balneario recibe `403` con el motivo «Los servicios los carga Zolea. Elegí los tuyos en Mi
-  balneario.», y elige los que ofrece en `PUT /api/resorts/my`, con `amenityIds`. Listar el
-  catálogo sigue siendo público.
-- **Mi balneario** (`PUT /api/resorts/my`) manda el formulario entero: la descripción y la foto se
-  reemplazan siempre, y vacías se borran. `PUT /api/resorts/{id}` es parcial: lo que llega vacío
-  o no viene se conserva.
-- **Dar de alta un balneario** (`POST /api/resorts`) también es solo de la cuenta de Zolea, y solo
-  por la API: no tiene pantalla. El administrador de un balneario recibe `403` con el motivo «Los
-  balnearios los da de alta Zolea.». Esa cuenta carga el catálogo y da de alta balnearios, y nada
-  más: el panel le sigue respondiendo `403`.
+  de un balneario recibe `403`, con el texto genérico, y elige los que ofrece en
+  `PUT /api/resorts/my`, con `amenityIds`. Listar el catálogo sigue siendo público.
+- **Mi balneario** (`PUT /api/resorts/my`) manda el formulario entero: la descripción se reemplaza
+  siempre, y vacía se borra. `coverPhotoUrl` ya no está en el formulario: sin el campo queda la
+  dirección que había, y vacío la borra. `PUT /api/resorts/{id}` es parcial: lo que llega vacío o
+  no viene se conserva. Las fotos van aparte (ver «Fotos del balneario», más abajo).
+- **Los balnearios** son de la cuenta de Zolea (#71), en la pantalla Balnearios
+  (`/admin/resorts`). El administrador de un balneario recibe `403` en el listado y en el alta.
+  - `GET /api/resorts/all`: todos, activos e inactivos, ordenados por nombre, con su
+    administrador (`admin`, o `null` si no tiene) y `unitCount`, sin las unidades dadas de baja.
+  - `POST /api/resorts`: da de alta el balneario **junto con su administrador**. Lleva `name`,
+    `location` y opcionalmente `coverPhotoUrl`, `description` y `amenityIds`, más `admin` con
+    `firstName`, `lastName`, `email`, `phone`, `dni` (7 u 8 números) y `password` (provisoria).
+    Crea la cuenta ADMIN con ese balneario asignado, que ingresa con esa contraseña y ve su Mi
+    balneario. Los errores de un campo del administrador van en `campos` como `admin.email`; un
+    email, teléfono o DNI que ya es de otra cuenta responde `409` con el campo.
+  - `PUT /api/resorts/{id}/inactive` y `/active`: la cuenta de Zolea desactiva y reactiva
+    cualquiera; el administrador de un balneario, solo el suyo.
+- **Los usuarios** también son de la cuenta de Zolea (#72), en la pantalla Usuarios
+  (`/admin/users`, y `/admin/users/{id}` para el detalle). Un cliente y el administrador de un
+  balneario reciben `403` en todo `/api/accounts`.
+  - `GET /api/accounts?q=&type=&page=&size=`: una página de cuentas (`content`, `page` desde 0,
+    `size` hasta 100, `totalElements`, `totalPages`), por apellido y nombre. `q` busca en el nombre,
+    el email y el DNI; `type` es `CLIENT`, `RESORT_ADMIN` o `ZOLEA`. Cada fila trae `type`,
+    `active` y `managedResort` (`idResort`, `name`, `active`, o `null`).
+  - `GET /api/accounts/{id}`: lo mismo más `phone` y `bookingCount`. Las acciones responden la
+    cuenta como quedó, con esta forma.
+  - `PATCH /api/accounts/{id}/inactive` y `/active`: desactiva y reactiva. Las cuentas no se borran.
+  - `PUT /api/accounts/{id}/password` con `{ "password": "..." }`: le pone una contraseña
+    provisoria. Responde `204`; vacía, `400` con `campos.password`.
+  - `PUT /api/accounts/{id}/managed-resort` con `{ "idResort": 3 }`: la hace ADMIN de ese
+    balneario, que ve en Mi balneario. `DELETE` en la misma ruta se lo quita y la vuelve cliente.
+  - La cuenta de Zolea no se desactiva ni se cambia el rol a sí misma: `400` con el motivo.
+  - **Mi balneario** (`/api/resorts/my`) busca el balneario por el que la cuenta tiene asignado, no
+    por el `adminEmail` del balneario: así un balneario puede tener más de un administrador.
+  Esa cuenta maneja el catálogo, los balnearios y los usuarios, y nada más: el panel le sigue
+  respondiendo `403`.
 - En el frontend, la cuenta de Zolea se reconoce por `/me` con `role: ADMIN` e `idManagedResort`
-  vacío. Al ingresar va directo a `/admin/amenities`, su barra lateral solo tiene el catálogo, y
-  cualquier otra pantalla de `/admin` la devuelve ahí. El administrador de un balneario no ve el
-  catálogo: `/admin/amenities` lo lleva a su Panel (`adminAreaGuard`).
+  vacío. Al ingresar va directo a `/admin/amenities`, su barra lateral tiene el catálogo,
+  Balnearios y Usuarios, y cualquier otra pantalla de `/admin` le muestra la página 403. El
+  administrador de un balneario, en esas tres, ve la página 403 (`adminAreaGuard`).
 - Un administrador **no reserva por `POST /api/bookings`**, ni a su nombre: usa la de mostrador. Y
   por `GET /api/clients/{id}`, `PUT /api/clients/{id}` y `GET /api/bookings/client/{id}` solo llega
   a **su propio** perfil: a sus clientes los ve en `GET /api/clients`.
@@ -171,7 +209,8 @@ es una lista cerrada, el mensaje trae los valores posibles. Un `500` es siempre 
   `walkIn: true` y sin `idClient`, `email` ni `phone`. El importe `totalSpent` ya viene sumado por el
   backend — no lo recalcules en el navegador, que es donde se pierden los centavos.
 - Al **crear una reserva**, el `clientId` del cuerpo tiene que ser el del usuario del token. Mandar
-  otro devuelve `403` en vez de corregirlo en silencio, justamente para que el error se vea.
+  otro devuelve `404`, como un cliente que no existe, en vez de corregirlo en silencio, justamente
+  para que el error se vea.
 
 ---
 
@@ -194,11 +233,19 @@ GET /api/resorts?q=mar&from=2027-01-15&to=2027-01-17&type=TENT&maxPrice=20000&am
 | `type` | Una unidad `TENT` o `UMBRELLA` |
 | `maxPrice` | Una unidad con precio diario hasta ese valor, incluido |
 | `amenityIds` | Los que tienen **todos** esos servicios: `amenityIds=1,2` o `amenityIds=1&amenityIds=2` |
+| `minRating` | Los que tienen ese promedio o más, de 1 a 5 (`minRating=4.5`) |
+| `stars` | Los de esas estrellas exactas, de 1 a 5: un promedio de 4,0 a 4,9 cuenta como 4 |
+| `sort=rating` | No saca a nadie: ordena por promedio, de mayor a menor; a igual promedio, el de más reseñas. Los que no tienen reseñas van al final |
 
 Con cualquier filtro aparecen solo los balnearios que tienen **al menos una unidad** no bloqueada
 que cumpla el tipo y el precio y, si vinieron fechas, esté libre en esas fechas. Cuando se buscó
 con fechas, `availableUnits` dice cuántas unidades cumplen; sin fechas es `null`, igual que en
 `GET /api/resorts/{id}`.
+
+El puntaje y el orden (#73) se aplican sobre ese resultado, con el promedio que trae cada balneario
+en `averageRating`, con un decimal: es el mismo número que muestra la tarjeta. Un balneario sin
+reseñas no pasa `minRating` ni `stars`. Un `minRating` o unas `stars` fuera de 1 a 5, o un `sort` que
+no es `rating`, responden `400` con el motivo.
 
 En la ficha, el plano marca además las unidades **ocupadas** en las fechas elegidas:
 
@@ -219,6 +266,35 @@ no existe o una fecha que no viene como `AAAA-MM-DD`. Un balneario que no existe
 Un balneario **desactivado** no aparece en la portada y su ficha, `GET /api/resorts/{id}`, responde
 `404` como si no existiera; su administrador lo sigue viendo con `GET /api/resorts/my`. Las unidades
 **dadas de baja** no vienen en la ficha ni cuentan en `availableUnits`.
+
+### Buscar con una frase (IA)
+
+«Contanos qué buscás», en la portada (GH-69): la persona escribe lo que busca y la IA (Gemini) lo
+convierte en los filtros de arriba. **No busca**: devuelve los filtros, la portada los pone a la
+vista para corregirlos y busca con `GET /api/resorts`, como siempre. Es público, sin token. Se pide
+**una vez al enviar**, nunca mientras se escribe: el nivel gratuito tiene pocos pedidos por día.
+
+```
+POST /api/resorts/search/interpret     { "text": "carpa en Mar del Plata el finde que viene, con pileta" }
+→ 200 { "q": "Mar del Plata", "from": "2026-12-05", "to": "2026-12-06", "type": "TENT",
+        "maxPrice": null, "amenityIds": [1], "minRating": null }
+```
+
+El backend revisa cada valor antes de devolverlo, así que se puede usar tal cual: las fechas existen,
+vienen las dos o ninguna, en orden y desde hoy (en Buenos Aires); `type` es `TENT` o `UMBRELLA`;
+`maxPrice` es un entero mayor que cero; `minRating` va de 1 a 5, con un decimal; y `amenityIds`
+tiene solo servicios del catálogo. Lo que no pasa viene en `null` (o fuera de la lista). `q` es el
+balneario o la ciudad: la portada lo pone en el buscador, que filtra lo que llegó. `minRating` puede
+no ser una de las opciones de «Puntaje» (4,5, 4 y 3): la portada usa la más alta que no lo pasa.
+
+| Caso | Respuesta |
+|---|---|
+| `text` vacío, en blanco o de más de 200 caracteres | `400` con `campos.text` |
+| La IA no respondió (sin `GEMINI_API_KEY`, `zolea.ai.enabled=false`, sin cuota o caída) | `503` «La búsqueda con una frase no está disponible ahora. Usá los filtros de abajo.» |
+
+Con un `503` la portada avisa y sigue con los filtros de siempre. Una frase repetida el mismo día
+no vuelve a la IA: el backend guarda la respuesta. A la IA van solo la frase, la fecha de hoy y el
+catálogo de servicios.
 
 ### Reservar
 
@@ -284,7 +360,7 @@ Si no se puede, `canCancel` es `false` y `reason` dice por qué. Después,
 `PATCH /api/bookings/{id}/cancel` aplica exactamente eso y devuelve la reserva con tres campos más:
 `canceledAt`, `canceledBy` (`CLIENT`, `ADMIN` o `SYSTEM`, cuando una pendiente vence sola) y
 `refundAmount` (`null` si no estaba pagada). El administrador solo cancela reservas de su
-balneario: las de otro responden `403`.
+balneario: las de otro responden `404`, como si no existieran.
 
 ### El pago en el detalle
 
@@ -327,8 +403,9 @@ PUT /api/bookings/{id}/review      { "rating": 5, "comment": "..." }
 
 Las dos responden `404` si la reserva todavía no se calificó, y validan igual que calificar.
 
-Solo la califica su dueño, y solo si es un cliente: la de otro cliente responde `403`, también para
-el administrador del balneario, y un administrador recibe `403` aunque la reserva figure a su nombre. Los rechazos:
+Solo la califica su dueño, y solo si es un cliente: la de otro cliente responde `404`, como si no
+existiera, y un administrador recibe `403` —también el del balneario, y aunque la reserva figure a su
+nombre—. Los rechazos:
 
 | Caso | Respuesta |
 |---|---|
@@ -348,6 +425,15 @@ comentario. Cada balneario (`GET /api/resorts` y `GET /api/resorts/{id}`) trae a
 `averageRating`, el promedio con un decimal (`null` si todavía no tiene reseñas), y
 `reviewCount`.
 
+**«Lo que dicen los clientes»** (GH-69): cada balneario trae también `reviewSummary`, dos o tres
+frases con lo que destacan y lo que critican las reseñas, escritas por la IA (Gemini). Es `null`
+si todavía no hay. La ficha lo muestra arriba de las reseñas, con una aclaración chica de que es un
+resumen automático; sin resumen, no muestra nada. Ver la ficha no le pide nada a la IA: el resumen
+se genera **después** de crear o editar una reseña, aparte, y queda guardado. Calificar no espera a
+la IA ni falla por ella; el resumen nuevo aparece unos segundos después (recargando la ficha). Si la
+IA no responde, queda el último resumen bueno. A la IA van solo el texto y el puntaje de cada
+reseña, nunca quién la escribió; las reseñas sin comentario no entran.
+
 ### Unidades: bloquear y dar de baja (administrador)
 
 El **bloqueo** es temporal (`PATCH /api/rental-units/{id}/block?isBlocked=true`) y la **baja** es
@@ -361,6 +447,7 @@ PATCH /api/rental-units/{id}/retire
 Una unidad dada de baja:
 
 - no aparece en la ficha pública ni en el plano, y no se puede reservar;
+- sale del plano: `posX` y `posY` quedan en `null`, y su casilla queda libre para otra;
 - no se puede bloquear, desbloquear ni cambiarle el precio: `400`;
 - sigue en `GET /api/rental-units` del administrador con `retired: true` (conviene mostrarla aparte
   o atenuada, sin los botones de bloquear y de precio), y sus reservas pasadas quedan como estaban;
@@ -368,7 +455,76 @@ Una unidad dada de baja:
 
 No se puede dar de baja mientras tenga reservas pendientes o confirmadas que terminan hoy o después:
 `400` «Tiene reservas por delante: cancelalas o esperá a que terminen.». Solo la da de baja el
-administrador de su balneario; el de otro recibe `403`. Darla de baja otra vez no hace nada.
+administrador de su balneario; el de otro recibe `404`, como si no existiera. Darla de baja otra
+vez no hace nada.
+
+**Reservas por delante.** Para el administrador, cada unidad de `GET /api/rental-units` (y la que
+devuelven crear, cambiar el precio, bloquear y dar de baja) trae cuántas reservas tiene por delante
+y el primer día desde hoy en que está reservada:
+
+```
+{ "idRentalUnit": 23, ..., "upcomingBookings": 2, "nextBookingDate": "2026-12-14" }
+```
+
+Cuentan las pendientes y las confirmadas que terminan hoy o después; las canceladas y las que ya
+terminaron, no. Si una ya empezó, `nextBookingDate` es hoy. Sin reservas por delante,
+`upcomingBookings` es `0` y `nextBookingDate`, `null`. Bloquear no las toca: siguen valiendo. Para
+un cliente y en la ficha pública, los dos campos vienen en `null`.
+
+### El plano del balneario (administrador)
+
+Cada unidad trae su casilla en el plano, en la ficha pública y en `GET /api/rental-units`: `posX`
+(la columna) y `posY` (la fila), desde 0, con el mar arriba (fila 0) y la entrada abajo. Las dos en
+`null`: la unidad no está ubicada. Si ninguna unidad del balneario tiene casilla, el plano se arma
+como antes, por tipo y por la letra del identificador; si alguna tiene, se dibuja la grilla y las
+que no tienen van abajo, aparte.
+
+El identificador es texto libre («Carpa 12», «Palmera 3»), de hasta 20 caracteres (`400` con
+`campos.identifier` si pasa) y sin repetirse dentro del balneario. En otro balneario se puede
+repetir.
+
+El plano se guarda entero, de una vez:
+
+```
+PUT /api/resorts/my/plan
+{ "units": [ { "idRentalUnit": 17, "posX": 3, "posY": 1 },
+             { "idRentalUnit": 18, "posX": null, "posY": null } ] }
+→ 200 [ las unidades del balneario como quedaron, como en GET /api/rental-units ]
+```
+
+- La grilla va hasta 40 columnas por 40 filas (`posX` y `posY` de 0 a 39).
+- Sin `posX` ni `posY`, la unidad sale del plano. Las unidades que no vienen quedan donde estaban.
+- Dos unidades pueden intercambiar casillas en el mismo pedido: se revisa el plano como queda.
+- Responde `400`, sin guardar nada, si dos unidades quedan en la misma casilla, si una unidad no es
+  del balneario o viene dos veces, si una posición se sale de la grilla, si trae la columna sin la
+  fila, o si la unidad está dada de baja.
+- El balneario sale de la sesión: un cliente recibe `403`, y la cuenta de Zolea también.
+
+### Fotos del balneario (administrador)
+
+El administrador sube, ordena y borra las fotos de **su** balneario, que sale de la sesión:
+
+```
+POST   /api/resorts/my/photos          multipart, una o varias en la parte "files"  → 201 [fotos]
+PUT    /api/resorts/my/photos/order    { "photoIds": [12, 10, 11] }                 → 200 [fotos]
+DELETE /api/resorts/my/photos/{id}                                                 → 204
+GET    /api/resorts/{id}/photos/{photoId}                          (público, la imagen)
+```
+
+- Van **jpg, png o webp, de hasta 5 MB** cada una, y el balneario tiene **hasta 10**. El tipo se
+  mira en el archivo, no en la extensión. Si una no sirve, no se guarda ninguna y responde `400`
+  con cuál y por qué (««playa.gif» no es una foto jpg, png o webp.»). Conviene revisarlas antes de
+  mandarlas, para decirle al administrador cuáles no van sin perder las que sí.
+- Subir y ordenar devuelven **todas** las fotos del balneario, en su orden: `[{ idPhoto, url }]`.
+- El orden lleva todas las fotos, cada una una vez; si falta, sobra o se repite una, `400` (pasa si
+  se subió o se borró una en otra pestaña: volvé a traer el balneario).
+- Borrar una foto de otro balneario, o una que ya no está, responde `404`.
+- Una cuenta que no es administrador de un balneario recibe `403`; la cuenta de Zolea también.
+
+Cada balneario (`GET /api/resorts`, `GET /api/resorts/{id}` y `GET /api/resorts/my`) trae `photos`,
+en su orden, y la **primera es la portada**: `coverPhotoUrl` es su `url`. Sin fotos, `photos` viene
+vacía y `coverPhotoUrl` sigue siendo la dirección que el balneario tenía cargada. La `url` es
+completa y pública, con caché larga: se pone tal cual en un `<img>`, que no manda el token.
 
 ### Detalles que ahorran errores
 
@@ -398,9 +554,9 @@ POST /api/guests/validate/{qrToken}     el código que muestra el huésped
 POST /api/guests/validate/dni/{dni}     alternativa si no tiene el código a mano
 ```
 
-Sin token responde `401`; con una cuenta de cliente, o con el código de una reserva de otro
-balneario, `403`. Por DNI busca solo entre las reservas de su balneario: un DNI que tiene reserva en
-otro responde `404`, igual que uno que no existe.
+Sin token responde `401`; con una cuenta de cliente, `403`. El código de una reserva de otro
+balneario responde `404`, igual que un código que no existe. Por DNI busca solo entre las reservas de
+su balneario: un DNI que tiene reserva en otro responde `404`, igual que uno que no existe.
 
 El código —y el DNI— sirven para entrar **todas las veces que haga falta mientras dura la
 estadía**: responde `200` cada vez que la reserva está confirmada y hoy (el día de Buenos Aires)
@@ -427,6 +583,32 @@ Cada ingreso guarda la fecha y la hora. En la reserva, cada persona de `guests` 
 `isEntryValidated` quiere decir **«entró hoy»**: al día siguiente vuelve a `false` hasta que se
 valide de nuevo, y `lastEntryAt` sigue con el último ingreso. En el Panel, `today.checkedIn` cuenta a
 las personas que entraron hoy.
+
+**El registro de ingresos (GH-76).** Cada validación exitosa deja una fila: escanear dos veces la
+misma entrada son dos ingresos. `isEntryValidated` y `lastEntryAt` salen de ese registro. Para que
+quede anotado cómo se validó, el código escrito a mano se manda con `?typed=true`
+(`POST /api/guests/validate/{qrToken}?typed=true`); sin el parámetro queda como QR.
+
+```
+GET /api/bookings/{id}/entries              los ingresos de una reserva (admin de su balneario o cliente dueño)
+GET /api/resorts/my/entries?date=AAAA-MM-DD los del día en el balneario del admin; sin date, hoy
+```
+
+Los dos devuelven una lista, del más nuevo al más viejo:
+
+```
+{
+  "id": 2063,
+  "idGuest": 63,
+  "fullName": "Lucía Gutiérrez",
+  "bookingId": 62,
+  "rentalUnitIdentifier": "B-02",
+  "enteredAt": "2026-01-10T10:12:00",   ← en hora de Buenos Aires
+  "method": "QR"                        ← QR, CODE (escrito a mano) o DNI
+}
+```
+
+Una reserva sin ingresos devuelve `[]`. Una ajena, `404`, igual que una que no existe.
 
 ---
 

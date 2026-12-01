@@ -10,7 +10,8 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { LucideCheck } from '@lucide/angular';
+import { LucideCheck, LucideChevronRight } from '@lucide/angular';
+import { ZFilters } from '../../../../shared/z-filters/z-filters';
 import { RangeLabels, ZDateRange } from '../../../../shared/z-date-range/z-date-range';
 import { todayIso } from '../../../../shared/utils/days';
 import { ZAlert } from '../../../../shared/z-alert/z-alert';
@@ -21,12 +22,29 @@ import { ZSkeleton } from '../../../../shared/z-skeleton/z-skeleton';
 import { BookingsApi } from '../../../../core/api/bookings.api';
 import { Booking, BookingStatus, CancellationResponse } from '../../../../core/api/booking.models';
 import { bookingHolder, filterBookings } from '../booking-filters';
-import { BOOKING_STATUS, bookingNumber, money, unitLabel } from '../../../bookings/booking-format';
+import {
+  BOOKING_STATUS,
+  bookingNumber,
+  dayRange,
+  money,
+  unitLabel,
+} from '../../../bookings/booking-format';
 import { toUserMessage } from '../../../../core/errors/error-message';
 
 @Component({
   selector: 'app-admin-bookings',
-  imports: [RouterLink, LucideCheck, ZAlert, ZBtn, ZDateRange, ZEmpty, ZProblem, ZSkeleton],
+  imports: [
+    RouterLink,
+    LucideCheck,
+    LucideChevronRight,
+    ZAlert,
+    ZBtn,
+    ZDateRange,
+    ZEmpty,
+    ZFilters,
+    ZProblem,
+    ZSkeleton,
+  ],
   templateUrl: './bookings.html',
   styleUrl: './bookings.scss',
 })
@@ -59,7 +77,6 @@ export class Bookings {
   };
   /** Las reservas viejas también se buscan: el calendario no frena en hoy. */
   protected readonly minDate = '2020-01-01';
-  protected readonly endedReason = 'La estadía ya terminó: no se puede cancelar.';
   /** Hoy, una vez: contra esto se ve si una estadía ya terminó. */
   private readonly today = todayIso();
 
@@ -79,6 +96,11 @@ export class Bookings {
 
   protected readonly hasFilters = computed(() => !!(this.status() || this.from() || this.to()));
 
+  /** Cuántos filtros hay puestos, para el botón del celular: el estado y el período. */
+  protected readonly filterCount = computed(
+    () => (this.status() ? 1 : 0) + (this.from() || this.to() ? 1 : 0),
+  );
+
   protected readonly pending = signal<Booking | null>(null);
   protected readonly terms = signal<CancellationResponse | null>(null);
   protected readonly checking = signal(false);
@@ -90,6 +112,7 @@ export class Bookings {
   protected readonly holder = bookingHolder;
   protected readonly number = bookingNumber;
   protected readonly money = money;
+  protected readonly dayRange = dayRange;
   protected readonly unitLabel = unitLabel;
 
   constructor() {
