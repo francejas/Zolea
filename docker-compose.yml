@@ -51,6 +51,9 @@ services:
       NGROK_BASE_URL: ${NGROK_BASE_URL}
       FRONTEND_URL: ${FRONTEND_URL}
       JWT_SECRET: ${JWT_SECRET}
+      # IA con Gemini (GH-69): sin clave la IA queda apagada y la app anda igual
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ZOLEA_AI_ENABLED: ${ZOLEA_AI_ENABLED:-true}
 
 volumes:
   # Esto guarda la info para que las reservas no se borren si apagás la compu

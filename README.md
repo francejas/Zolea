@@ -372,7 +372,8 @@ aplicación anda igual: la ficha no muestra el resumen y la portada avisa y sigu
    tuyo. No hace falta cargar una tarjeta: el nivel gratuito alcanza.
 3. Copiá la clave y pegala en el `.env` de la raíz: `GEMINI_API_KEY=la-clave`. La clave no se
    commitea ni se comparte.
-4. Reiniciá el backend. En el log ya no aparece «La IA está apagada».
+4. Reiniciá el backend. En el log ya no aparece «La IA está apagada». También anda con Docker:
+   `docker-compose.yml` le pasa `GEMINI_API_KEY` al contenedor desde el `.env`.
 
 Para comprobar las dos funciones:
 

@@ -64,7 +64,6 @@ const FOCUSABLE_CONTROL =
 const MIN_RATINGS: readonly number[] = [4.5, 4, 3];
 const STARS: readonly number[] = [5, 4, 3, 2, 1];
 
-/** «4,5 o más», con la coma de acá. */
 /** El largo máximo de la frase de «Contanos qué buscás», como en el backend (GH-69). */
 const MAX_ASK = 200;
 
@@ -78,6 +77,7 @@ const ASK_FAILED = 'No pudimos armar la búsqueda con tu frase. Usá los filtros
 const toMinRatingOption = (value: number | null): number | null =>
   value === null ? null : (MIN_RATINGS.find((option) => option <= value) ?? null);
 
+/** «4,5 o más», con la coma de acá. */
 const minRatingLabel = (value: number) => `${String(value).replace('.', ',')} o más`;
 const starsLabel = (value: number) => (value === 1 ? '1 estrella' : `${value} estrellas`);
 
