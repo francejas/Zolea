@@ -2,6 +2,8 @@ package com.zolea.backend.dtos.resort;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 import java.util.List;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -36,6 +38,18 @@ public record ResortRequest(
         @Schema(description = "Descripción para la pantalla pública. Si no viene en un PUT, se conserva la que estaba, salvo en /my, donde vacía se borra", example = "Balneario con carpas, sombrillas y parador.")
         String description,
         @Schema(description = "Los servicios que ofrece, por identificador")
-        List<Long> amenityIds
+        List<Long> amenityIds,
+
+        @Schema(description = "Teléfono o WhatsApp de contacto (GH-98), público: va en la Ficha y al pie de los emails. "
+                + "Opcional; en /my, vacío o sin mandar se borra", example = "+54 9 223 555-0100", nullable = true)
+        @Pattern(regexp = "^[ ]*$|^[0-9+() -]{6,30}$",
+                message = "Escribí un teléfono válido: números, espacios, +, guiones o paréntesis.")
+        String contactPhone,
+
+        @Schema(description = "Email de contacto (GH-98), público: va en la Ficha y al pie de los emails. "
+                + "Opcional; en /my, vacío o sin mandar se borra", example = "hola@playagrande.com", nullable = true)
+        @Email(message = "Escribí un email válido.")
+        @Size(max = 255, message = "Hasta 255 caracteres.")
+        String contactEmail
 ) {
 }

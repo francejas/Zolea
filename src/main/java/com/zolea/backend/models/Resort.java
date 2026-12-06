@@ -63,4 +63,13 @@ public class Resort {
     private List<Amenity> amenities;
 
     private boolean isActive;
+
+    /**
+     * El contacto público del balneario (GH-98), que carga el administrador en Mi balneario: se
+     * muestra en la Ficha y al pie de los emails de las reservas. Los dos son opcionales y nunca se
+     * reemplazan por el teléfono o el email de la cuenta del administrador.
+     */
+    private String contactPhone;
+
+    private String contactEmail;
 }

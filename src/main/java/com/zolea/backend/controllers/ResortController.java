@@ -163,13 +163,15 @@ public class ResortController {
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Actualizar mi balneario (Admin)")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "El balneario como quedó. La descripción y la foto se reemplazan siempre: vacías o sin mandar, se borran. El nombre, la ubicación y los servicios, si no vienen, no se tocan. El email del administrador no se cambia por esta vía"),
+            @ApiResponse(responseCode = "200", description = "El balneario como quedó. La descripción y la foto se reemplazan siempre: vacías o sin mandar, se borran. El nombre, la ubicación y los servicios, si no vienen, no se tocan. El email del administrador no se cambia por esta vía. El teléfono y el email de contacto también se reemplazan siempre"),
+            @ApiResponse(responseCode = "400", description = "El teléfono o el email de contacto no son válidos, con el campo en campos", content = @Content),
             @ApiResponse(responseCode = "401", description = "Sin token, o con el token vencido", content = @Content),
             @ApiResponse(responseCode = "403", description = "Hace falta rol de administrador", content = @Content),
             @ApiResponse(responseCode = "404", description = "El administrador no tiene balneario asignado", content = @Content)
     })
     public ResponseEntity<ResortActionResponse> updateMyResort(@AuthenticationPrincipal UserPrincipal principal,
                                                                @RequestBody ResortRequest request) {
+        validateContact(request);
         ResortResponse saved = resortService.updateMyResort(principal.idManagedResort(), request);
         return ResponseEntity.ok(new ResortActionResponse("Balneario actualizado correctamente.", saved));
     }
@@ -238,6 +240,22 @@ public class ResortController {
         ResortResponse saved = resortService.registerResort(request);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(new ResortActionResponse("Balneario registrado correctamente.", saved));
+    }
+
+    /**
+     * El contacto público de Mi balneario (GH-98), con cada error en su campo. Solo esos dos: el
+     * resto del pedido sigue como estaba, sin {@code @Valid}, y lo que no viene no se toca.
+     */
+    private void validateContact(ResortRequest request) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        for (String property : List.of("contactPhone", "contactEmail")) {
+            for (ConstraintViolation<ResortRequest> violation : validator.validateProperty(request, property)) {
+                fields.putIfAbsent(property, violation.getMessage());
+            }
+        }
+        if (!fields.isEmpty()) {
+            throw new ResortRegistrationInvalidException(fields);
+        }
     }
 
     /** Las anotaciones del pedido, como haría {@code @Valid}, con cada error en su campo. */

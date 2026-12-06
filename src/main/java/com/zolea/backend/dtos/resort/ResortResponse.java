@@ -48,6 +48,12 @@ public record ResortResponse(
         long reviewCount,
         @Schema(description = "Cuántas unidades cumplen la búsqueda y están libres en las fechas buscadas. "
                 + "Null cuando no se buscó con fechas", example = "3")
-        Long availableUnits
+        Long availableUnits,
+        @Schema(description = "Teléfono o WhatsApp de contacto del balneario (GH-98); null si no lo cargó",
+                example = "+54 9 223 555-0100", nullable = true)
+        String contactPhone,
+        @Schema(description = "Email de contacto del balneario (GH-98); null si no lo cargó",
+                example = "hola@playagrande.com", nullable = true)
+        String contactEmail
 ) {
 }
