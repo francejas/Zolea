@@ -168,6 +168,8 @@ describe('MyResort', () => {
       location: 'Mar del Plata, Buenos Aires',
       description: 'Carpas, sombrillas y parador.',
       amenityIds: [3, 4],
+      contactPhone: '',
+      contactEmail: '',
     });
     put.flush({
       message: 'Balneario actualizado correctamente.',
@@ -262,6 +264,66 @@ describe('MyResort', () => {
     expect(text(page.querySelector('#resort-name')!.closest('z-field'))).toContain(
       'Escribí el nombre del balneario.',
     );
+  });
+
+  describe('el contacto para los clientes (GH-98)', () => {
+    it('carga lo guardado y manda el teléfono y el email', async () => {
+      await open({ ...myResort, contactPhone: '+54 9 223 555-0100', contactEmail: null });
+
+      expect(page.querySelector<HTMLInputElement>('#resort-contact-phone')!.value).toBe(
+        '+54 9 223 555-0100',
+      );
+      expect(page.querySelector<HTMLInputElement>('#resort-contact-email')!.value).toBe('');
+
+      await type('#resort-contact-email', 'hola@zolea.test');
+      await save();
+
+      const put = http.expectOne(`${RESORTS}/my`);
+      expect(put.request.body.contactPhone).toBe('+54 9 223 555-0100');
+      expect(put.request.body.contactEmail).toBe('hola@zolea.test');
+      put.flush({
+        message: 'ok',
+        resort: {
+          ...myResort,
+          contactPhone: '+54 9 223 555-0100',
+          contactEmail: 'hola@zolea.test',
+        },
+      });
+      await settle();
+      expect(text(page.querySelector('.z-alert--success'))).toContain('Guardamos los cambios');
+    });
+
+    it('dice que es público y que vacío no aparece', async () => {
+      await open();
+
+      expect(text(page.querySelector('#my-resort-contact')!.closest('section'))).toContain(
+        'Es público: se ve en la Ficha y al pie de los emails de las reservas.',
+      );
+    });
+
+    it('con un email inválido no manda el pedido y el error queda debajo del campo', async () => {
+      await open();
+
+      await type('#resort-contact-email', 'no-es-un-email');
+      await save();
+
+      http.expectNone(`${RESORTS}/my`);
+      expect(text(page.querySelector('#resort-contact-email')!.closest('z-field'))).toContain(
+        'Escribí un email válido.',
+      );
+    });
+
+    it('con letras en el teléfono no manda el pedido', async () => {
+      await open();
+
+      await type('#resort-contact-phone', 'llamame');
+      await save();
+
+      http.expectNone(`${RESORTS}/my`);
+      expect(text(page.querySelector('#resort-contact-phone')!.closest('z-field'))).toContain(
+        'Escribí un teléfono válido',
+      );
+    });
   });
 
   it('un 400 con campos marca cada uno debajo', async () => {

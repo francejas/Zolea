@@ -44,6 +44,36 @@ export interface Booking {
   payments: PaymentSummary[];
 }
 
+/**
+ * La reserva de un enlace (GH-98), `GET /api/bookings/link/{code}`: la página pública que llega por
+ * email. Sin DNI ni datos de la cuenta; las entradas vienen solo si está confirmada.
+ */
+export interface PublicBooking {
+  id: number;
+  status: BookingStatus;
+  startDate: string;
+  endDate: string;
+  /** Cuántos días ocupa, contando los dos extremos. */
+  days: number;
+  totalPrice: number;
+  rentalUnitIdentifier: string;
+  rentalUnitType: UnitType;
+  resortId: number;
+  resortName: string;
+  resortLocation: string;
+  resortContactPhone: string | null;
+  resortContactEmail: string | null;
+  guests: PublicGuest[];
+}
+
+/** Una persona del enlace: su nombre y el contenido de su QR. */
+export interface PublicGuest {
+  fullName: string;
+  qrToken: string;
+  isEntryValidated: boolean;
+  lastEntryAt: string | null;
+}
+
 /** La dirección de MercadoPago para pagar una reserva pendiente. */
 export interface PaymentUrlResponse {
   paymentUrl: string;

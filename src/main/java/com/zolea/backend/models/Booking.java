@@ -12,11 +12,13 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 
@@ -101,6 +103,19 @@ public class Booking {
     /** Lo que se reintegró, con la escala de la plata; null si la reserva no estaba pagada. */
     @Column(name = "refund_amount", precision = 12, scale = 2)
     private BigDecimal refundAmount;
+
+    // --- Los emails de la reserva (GH-98) ---
+    /**
+     * El código del enlace propio de la reserva: abre una página pública con la reserva y los QR,
+     * sin iniciar sesión. Largo y al azar, distinto de los {@code qrToken}: quien tiene un QR no
+     * llega por él a la reserva entera. Se asigna al guardar la reserva por primera vez.
+     */
+    @Column(name = "public_code", length = 64, unique = true)
+    private String publicCode;
+
+    /** Cuándo salió el recordatorio del día anterior; null si todavía no salió. Sale una sola vez. */
+    @Column(name = "reminder_sent_at")
+    private LocalDateTime reminderSentAt;
 
     // LAZY explícito: por defecto un @ManyToOne es EAGER, así que listar reservas traía el cliente
     // y la unidad de cada una en consultas aparte. Los mapeos que sí los necesitan los piden por
@@ -309,6 +324,25 @@ public class Booking {
     private BigDecimal percentOfTotal(int percent) {
         return totalPrice.multiply(BigDecimal.valueOf(percent))
                 .divide(BigDecimal.valueOf(100), MONEY_SCALE, RoundingMode.HALF_UP);
+    }
+
+    /** Bytes al azar del código del enlace: 32 son 43 caracteres en Base64 para URL. */
+    private static final int PUBLIC_CODE_BYTES = 32;
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    /** Le da a la reserva su código de enlace al guardarla por primera vez, si no lo tiene. */
+    @PrePersist
+    void assignPublicCode() {
+        if (publicCode == null) {
+            publicCode = newPublicCode();
+        }
+    }
+
+    /** Un código de enlace nuevo: 32 bytes al azar en Base64 para URL, sin relleno. */
+    public static String newPublicCode() {
+        byte[] bytes = new byte[PUBLIC_CODE_BYTES];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     /** Si la reserva ya tiene al menos un huésped con su QR. */

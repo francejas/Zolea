@@ -5,6 +5,7 @@ import com.zolea.backend.dtos.booking.BookingRequest;
 import com.zolea.backend.dtos.booking.BookingResponse;
 import com.zolea.backend.dtos.booking.CancellationResponse;
 import com.zolea.backend.dtos.booking.PaymentSummaryResponse;
+import com.zolea.backend.dtos.booking.PublicBookingResponse;
 import com.zolea.backend.dtos.guest.GuestSummaryResponse;
 import com.zolea.backend.exceptions.booking.BookingNotFoundException;
 import com.zolea.backend.exceptions.booking.UnitNotAvailableException;
@@ -19,6 +20,7 @@ import com.zolea.backend.repositories.RentalUnitRepository;
 import com.zolea.backend.repositories.ReviewRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -53,6 +56,10 @@ public class BookingService {
     private final ReviewRepository reviewRepository;
     private final PaymentRepository paymentRepository;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
+
+    /** La hora de Buenos Aires del día anterior al inicio a la que sale el recordatorio (GH-98). */
+    static final LocalTime REMINDER_TIME = LocalTime.of(18, 0);
 
     /** Ahora en la zona del balneario. Ver {@link com.zolea.backend.config.TimeConfig}. */
     private LocalDateTime now() {
@@ -306,6 +313,7 @@ public class BookingService {
         Booking booking = findInResort(bookingId, managedResortId);
         booking.cancel(now(), CanceledBy.ADMIN);
         bookingRepository.save(booking);
+        events.publishEvent(new BookingEmailEvent(booking.getId(), BookingEmailEvent.Kind.CANCELED));
         return mapToBookingResponse(booking);
     }
 
@@ -315,6 +323,7 @@ public class BookingService {
         Booking booking = findOfClient(bookingId, clientEmail);
         booking.cancel(now(), CanceledBy.CLIENT);
         bookingRepository.save(booking);
+        events.publishEvent(new BookingEmailEvent(booking.getId(), BookingEmailEvent.Kind.CANCELED));
         return mapToBookingResponse(booking);
     }
 
@@ -380,6 +389,25 @@ public class BookingService {
                 guestRepository.save(booking.addGuest(titular[0], titular[1]));
             }
         }
+
+        // El email de confirmación (GH-98) se pide solo acá, donde la reserva pasa de verdad de
+        // pendiente a confirmada, y sale después del commit. Por eso sale una sola vez aunque lleguen
+        // a la vez el aviso de MercadoPago y el retorno del navegador: el segundo que llega ya la
+        // encuentra confirmada y vuelve arriba; y si los dos llegan juntos, el registro del pago es
+        // único en la base (BookingCheckoutService.record), así que la transacción del segundo se
+        // revierte y su aviso no sale.
+        events.publishEvent(new BookingEmailEvent(booking.getId(), BookingEmailEvent.Kind.CONFIRMED));
+    }
+
+    /**
+     * La reserva de un enlace (GH-98): la página pública que muestra la reserva y los QR sin iniciar
+     * sesión. Un código que no existe responde como cualquier reserva que no existe, sin decir nada
+     * del código.
+     */
+    public PublicBookingResponse getByPublicCode(String code) {
+        Booking booking = bookingRepository.findByPublicCode(code)
+                .orElseThrow(() -> new BookingNotFoundException("Reserva no encontrada"));
+        return PublicBookingResponse.of(booking, today());
     }
 
 
@@ -407,12 +435,44 @@ public class BookingService {
             for (Booking booking : expiredBookings) {
                 // La misma transición que la cancelación manual; queda registrada como del sistema.
                 booking.cancel(now(), CanceledBy.SYSTEM);
+                // Para estas sale el email de vencida, no el de cancelación (GH-98).
+                events.publishEvent(new BookingEmailEvent(booking.getId(), BookingEmailEvent.Kind.EXPIRED));
             }
 
             // saveAll es mucho más rápido que hacer un save() por cada reserva en un bucle
             bookingRepository.saveAll(expiredBookings);
 
             log.info("Limpieza automática: {} reservas canceladas por falta de pago.", expiredBookings.size());
+        }
+    }
+
+    /**
+     * El recordatorio del día anterior (GH-98): desde las 18 h de Buenos Aires, a las reservas
+     * confirmadas que empiezan mañana. Corre cada cinco minutos y no a las 18 en punto para que, si
+     * la aplicación estaba apagada a esa hora, salga igual en cuanto arranque (hasta la medianoche).
+     *
+     * <p>Cada reserva lo recibe una sola vez: queda anotado en {@code reminderSentAt} dentro de esta
+     * transacción, y el email sale después del commit. Una reserva creada después de las 18 h no lo
+     * recibe: la confirmación le llegó hace un rato.
+     *
+     * <p>La hora sale del reloj de la aplicación, nunca de la máquina.
+     */
+    @Scheduled(cron = "0 */5 * * * *")
+    @Transactional
+    public void sendReminders() {
+        LocalDateTime now = now();
+        LocalDateTime cutoff = now.toLocalDate().atTime(REMINDER_TIME);
+        if (now.isBefore(cutoff)) {
+            return;
+        }
+        List<Booking> due = bookingRepository.findDueReminders(now.toLocalDate().plusDays(1), cutoff);
+        for (Booking booking : due) {
+            booking.setReminderSentAt(now);
+            events.publishEvent(new BookingEmailEvent(booking.getId(), BookingEmailEvent.Kind.REMINDER));
+        }
+        if (!due.isEmpty()) {
+            bookingRepository.saveAll(due);
+            log.info("Recordatorios: {} reservas empiezan mañana.", due.size());
         }
     }
 

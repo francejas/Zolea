@@ -130,6 +130,23 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     List<UpcomingBookings> findUpcomingByUnits(@Param("unitIds") List<Long> unitIds,
                                                @Param("today") LocalDate today);
 
+    /**
+     * La reserva de un enlace (GH-98), con lo que muestra la página pública: los huéspedes, la
+     * unidad y el balneario.
+     */
+    @EntityGraph(attributePaths = {"guests", "rentalUnit", "rentalUnit.resort"})
+    Optional<Booking> findByPublicCode(String publicCode);
+
+    /**
+     * Las reservas a las que les toca el recordatorio (GH-98): confirmadas, que empiezan
+     * {@code startDate}, que todavía no lo recibieron y que se crearon antes de {@code createdBefore}
+     * (las 18 h del día anterior).
+     */
+    @Query("SELECT b FROM Booking b WHERE b.status = 'CONFIRMED' AND b.startDate = :startDate "
+            + "AND b.reminderSentAt IS NULL AND b.createdAt < :createdBefore")
+    List<Booking> findDueReminders(@Param("startDate") LocalDate startDate,
+                                   @Param("createdBefore") LocalDateTime createdBefore);
+
     /** Las reservas del balneario que siguen pendientes de pago. */
     @Query("SELECT COUNT(b) FROM Booking b WHERE b.rentalUnit.resort.idResort = :resortId AND b.status = 'PENDING'")
     long countPendingByResort(@Param("resortId") Long resortId);

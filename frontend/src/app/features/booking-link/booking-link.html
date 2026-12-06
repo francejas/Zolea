@@ -1,0 +1,136 @@
+<section class="link">
+  @switch (state()) {
+    @case ('loading') {
+      <div class="link__layout" aria-busy="true" aria-label="Cargando la reserva">
+        <div class="link__info">
+          <z-skeleton width="30%" height="12px" />
+          <z-skeleton width="80%" height="34px" />
+          <z-skeleton width="55%" height="14px" />
+          <z-skeleton width="60%" height="16px" />
+          <z-skeleton width="45%" height="16px" />
+        </div>
+        <z-skeleton class="link__ticket-skeleton" height="420px" />
+      </div>
+    }
+
+    <!-- Un código que no existe: la página de error de siempre, sin decir nada del código. -->
+    @case ('not-found') {
+      <app-error-page [code]="404" />
+    }
+
+    @case ('error') {
+      <z-problem title="No pudimos traer la reserva" [text]="loadError()" (retry)="reload()" />
+    }
+
+    @case ('ready') {
+      @if (booking(); as booking) {
+        <div class="link__layout">
+          <div class="link__info">
+            <header class="link__head">
+              <p class="z-eyebrow">
+                Reserva <span class="z-code">{{ number() }}</span>
+              </p>
+              <h1 class="link__title">{{ booking.resortName }}</h1>
+              <p class="z-place">
+                <svg lucideMapPin class="z-icon" aria-hidden="true"></svg
+                >{{ booking.resortLocation }}
+              </p>
+              @if (booking.status !== 'CANCELED') {
+                <z-directions [name]="booking.resortName" [location]="booking.resortLocation" />
+              }
+              <span class="z-status z-status--{{ status()!.modifier }}">{{ status()!.label }}</span>
+            </header>
+
+            <ul class="z-facts">
+              <li>
+                @if (booking.rentalUnitType === 'TENT') {
+                  <svg lucideTent class="z-icon" aria-hidden="true"></svg>
+                } @else {
+                  <svg lucideUmbrella class="z-icon" aria-hidden="true"></svg>
+                }
+                {{ unit() }}
+              </li>
+              <li>
+                <svg lucideCalendarDays class="z-icon" aria-hidden="true"></svg>
+                {{ days() }}
+              </li>
+            </ul>
+
+            <div class="z-total">
+              <span>Total</span>
+              <strong class="z-money">{{ total() }}</strong>
+            </div>
+
+            @if (booking.resortContactPhone || booking.resortContactEmail) {
+              <section class="link__contact" aria-labelledby="link-contact-title">
+                <h2 id="link-contact-title" class="link__subtitle">Contacto del balneario</h2>
+                <p class="link__hint">Por tu reserva: cambios, cancelaciones o cómo llegar.</p>
+                <ul class="link__contact-list">
+                  @if (booking.resortContactPhone; as phone) {
+                    <li>
+                      <svg lucidePhone class="z-icon" aria-hidden="true"></svg>
+                      <a class="z-link" [href]="'tel:' + telHref(phone)">{{ phone }}</a>
+                    </li>
+                  }
+                  @if (booking.resortContactEmail; as contactEmail) {
+                    <li>
+                      <svg lucideMail class="z-icon" aria-hidden="true"></svg>
+                      <a class="z-link" [href]="'mailto:' + contactEmail">{{ contactEmail }}</a>
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
+          </div>
+
+          <div class="link__side">
+            @switch (booking.status) {
+              @case ('CONFIRMED') {
+                <section class="link__tickets" aria-labelledby="link-tickets-title">
+                  <h2 id="link-tickets-title" class="link__subtitle">Entradas</h2>
+                  <p class="link__hint">
+                    @if (booking.guests.length === 1) {
+                      Mostrala en la puerta del balneario.
+                    } @else {
+                      Una por persona. Mostralas en la puerta del balneario.
+                    }
+                  </p>
+                  <div class="link__ticket-list">
+                    @for (guest of booking.guests; track guest.qrToken) {
+                      <app-guest-qr [guest]="guest" [booking]="booking" />
+                    }
+                  </div>
+                </section>
+              }
+              @case ('PENDING') {
+                <z-alert
+                  variant="warning"
+                  title="Falta pagar"
+                  text="Las entradas aparecen cuando se paga. Si no se paga en una hora, la reserva se cancela sola."
+                />
+              }
+              @case ('CANCELED') {
+                <p class="link__hint">Esta reserva está cancelada: ya no tiene entradas.</p>
+              }
+            }
+
+            @if (booking.status !== 'CANCELED') {
+              <div class="link__account">
+                <p class="link__hint">
+                  @if (booking.status === 'PENDING') {
+                    Para pagarla o cancelarla, ingresá con tu cuenta.
+                  } @else {
+                    Para cancelarla o calificarla, ingresá con tu cuenta.
+                  }
+                </p>
+                <a class="z-btn z-btn--secondary" [routerLink]="['/bookings', booking.id]">
+                  Ir a mi reserva
+                </a>
+              </div>
+            }
+          </div>
+        </div>
+      }
+    }
+  }
+</section>

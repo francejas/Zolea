@@ -139,6 +139,47 @@
               </z-field>
             </section>
 
+            <section class="my-resort__section my-resort__card" aria-labelledby="my-resort-contact">
+              <h2 id="my-resort-contact" class="my-resort__subtitle">
+                <svg lucidePhone class="z-icon" aria-hidden="true"></svg>
+                Contacto para tus clientes
+              </h2>
+              <p class="my-resort__hint">
+                Es público: se ve en la Ficha y al pie de los emails de las reservas. Si lo dejás
+                vacío, no aparece.
+              </p>
+              <div class="my-resort__pair">
+                <z-field
+                  [field]="resortForm.contactPhone"
+                  inputId="resort-contact-phone"
+                  label="Teléfono o WhatsApp de contacto (opcional)"
+                >
+                  <input
+                    class="z-input"
+                    type="tel"
+                    id="resort-contact-phone"
+                    autocomplete="off"
+                    inputmode="tel"
+                    [formField]="resortForm.contactPhone"
+                  />
+                </z-field>
+                <z-field
+                  [field]="resortForm.contactEmail"
+                  inputId="resort-contact-email"
+                  label="Email de contacto (opcional)"
+                >
+                  <input
+                    class="z-input"
+                    type="email"
+                    id="resort-contact-email"
+                    autocomplete="off"
+                    spellcheck="false"
+                    [formField]="resortForm.contactEmail"
+                  />
+                </z-field>
+              </div>
+            </section>
+
             <fieldset class="my-resort__section my-resort__amenities my-resort__card">
               <legend class="z-visually-hidden">Servicios que ofrece</legend>
               <p class="my-resort__subtitle" aria-hidden="true">

@@ -6,9 +6,21 @@ import { entryDay, entryHour } from '../../features/entry/entry-format';
 import { ZBtn } from '../z-btn/z-btn';
 import { bookingNumber, dayRange, formatDni, unitLabel } from '../utils/format';
 
+/** Lo que la entrada necesita de la reserva: lo tienen la reserva de la cuenta y la del enlace. */
+export type TicketBooking = Pick<
+  Booking,
+  'id' | 'resortName' | 'rentalUnitType' | 'rentalUnitIdentifier' | 'startDate' | 'endDate'
+>;
+
+/** Lo que la entrada necesita de la persona. El enlace público (GH-98) no trae el DNI. */
+export type TicketGuest = Pick<
+  GuestSummary,
+  'fullName' | 'qrToken' | 'isEntryValidated' | 'lastEntryAt'
+> & { dni?: string | null };
+
 /**
  * La entrada de una persona: el QR que se muestra en la puerta, con su nombre, la unidad y los días.
- * La usan el Detalle de la reserva y la Vuelta del pago. Lo que se proyecta adentro va al pie, al
+ * La usan el Detalle de la reserva, la Vuelta del pago y el enlace de la reserva. Lo que se proyecta adentro va al pie, al
  * lado de «Descargar»: ahí el Detalle pone el paso de una entrada a otra.
  */
 @Component({
@@ -23,8 +35,8 @@ import { bookingNumber, dayRange, formatDni, unitLabel } from '../utils/format';
 export class GuestQr {
   private host: HTMLElement = inject(ElementRef).nativeElement;
 
-  guest = input.required<GuestSummary>();
-  booking = input.required<Booking>();
+  guest = input.required<TicketGuest>();
+  booking = input.required<TicketBooking>();
   /** Si la entrada es de quien mira (el titular): el ingreso se dice «Entraste» y no «Entró». */
   you = input(false);
 
@@ -113,7 +125,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
  * 18:05» o «Todavía no entraste». La hora y el día salen de `entry-format`, como en el resto de los
  * ingresos.
  */
-export function entryLine(guest: GuestSummary, you: boolean): string {
+export function entryLine(guest: TicketGuest, you: boolean): string {
   const enteredAt = guest.lastEntryAt;
   if (!enteredAt) return you ? 'Todavía no entraste' : 'Todavía no entró';
 

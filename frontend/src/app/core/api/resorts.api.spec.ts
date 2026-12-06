@@ -108,6 +108,8 @@ describe('ResortsApi', () => {
       description: 'Carpas frente al mar.',
       coverPhotoUrl: 'https://ejemplo.com/portada.jpg',
       amenityIds: [1, 4],
+      contactPhone: '+54 9 223 555-0100',
+      contactEmail: 'hola@playa.test',
     };
     api.updateMine(request).subscribe();
 

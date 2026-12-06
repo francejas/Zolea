@@ -108,6 +108,9 @@ public class SecurityConfig {
                         // cuatro consultan el pago contra la pasarela antes de tocar nada.
                         .requestMatchers("/api/bookings/success", "/api/bookings/pending",
                                 "/api/bookings/failure", "/api/bookings/notifications").permitAll()
+                        // El enlace de cada reserva (GH-98), que llega por email: lo protege su
+                        // código largo y al azar, no una sesión.
+                        .requestMatchers(HttpMethod.GET, "/api/bookings/link/*").permitAll()
                         // Rutas de la API que exigen sesión. El permiso fino —quién es dueño de qué,
                         // y qué exige rol ADMIN— vive en los @PreAuthorize de cada endpoint, que es
                         // donde se puede expresar; acá solo se exige estar autenticado.

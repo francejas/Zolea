@@ -8,6 +8,7 @@ import {
   BookingRequest,
   CancellationResponse,
   PaymentUrlResponse,
+  PublicBooking,
   WalkInBookingRequest,
   WalkInBookingResponse,
 } from './booking.models';
@@ -31,6 +32,13 @@ export class BookingsApi {
    */
   entries(id: string | number): Observable<GuestEntry[]> {
     return this.http.get<GuestEntry[]>(`${this.apiUrl}/${id}/entries`);
+  }
+
+  /**
+   * La reserva de un enlace (GH-98), sin iniciar sesión. Un código que no existe responde 404.
+   */
+  byLink(code: string): Observable<PublicBooking> {
+    return this.http.get<PublicBooking>(`${this.apiUrl}/link/${encodeURIComponent(code)}`);
   }
 
   /** Las reservas de un cliente. Tiene que ser el de la sesión: las de otro responden 403. */
