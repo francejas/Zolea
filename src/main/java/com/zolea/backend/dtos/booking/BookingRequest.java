@@ -1,6 +1,8 @@
 package com.zolea.backend.dtos.booking;
 
 import com.zolea.backend.validation.HolderRequired;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
@@ -44,6 +46,17 @@ public record BookingRequest(
         @Schema(description = "Titular de una reserva de mostrador, para alguien que no tiene cuenta. La reserva web no lo acepta", example = "Marta Gómez")
         String walkInName,
         @Schema(description = "DNI del titular de mostrador. La reserva web no lo acepta", example = "31222333")
-        String walkInDni
+        String walkInDni,
+
+        // El email del titular de mostrador (GH-99), opcional. Vacío cuenta como no cargado.
+        @Schema(description = "Email del titular de mostrador, opcional: recibe la confirmación y puede sumar la reserva a una cuenta. La reserva web no lo acepta", example = "marta@correo.com")
+        @Email(message = "El email no tiene un formato válido")
+        String walkInEmail
 ) {
+
+    /** Sin email de mostrador: así se arman los pedidos que no lo llevan. */
+    public BookingRequest(LocalDate startDate, LocalDate endDate, Long clientId, Long rentalUnitId,
+                          List<GuestRequest> guests, String walkInName, String walkInDni) {
+        this(startDate, endDate, clientId, rentalUnitId, guests, walkInName, walkInDni, null);
+    }
 }

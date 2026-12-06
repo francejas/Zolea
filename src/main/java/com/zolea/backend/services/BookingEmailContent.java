@@ -96,13 +96,16 @@ public class BookingEmailContent {
         email.preheader("Tus entradas con QR para " + resort.getName() + ", " + dateRange(booking) + ".");
         email.head("Reserva " + number(booking), "Confirmada", "#DCEBD8", "#245536",
                 "Tu reserva en " + resort.getName() + " está confirmada");
-        email.paragraph("Ya está paga. En la entrada mostrá el QR de cada persona: sirve todos los días de la estadía.");
+        boolean counter = booking.madeAtCounter();
+        email.paragraph(counter
+                ? "Se cobró en el mostrador. En la entrada mostrá el QR de cada persona: sirve todos los días de la estadía."
+                : "Ya está paga. En la entrada mostrá el QR de cada persona: sirve todos los días de la estadía.");
         email.facts(List.of(
                 new String[]{"Balneario", resort.getName()},
                 new String[]{"Unidad", unitLabel(booking)},
                 new String[]{"Fechas", dateRange(booking)},
                 new String[]{"Cantidad de días", days(booking)},
-                new String[]{"Total pagado", money(booking.getTotalPrice())},
+                new String[]{counter ? "Total" : "Total pagado", money(booking.getTotalPrice())},
                 new String[]{"Número de reserva", number(booking)}));
         email.button("Ver la reserva y las entradas", bookingLink(booking));
 
@@ -122,6 +125,18 @@ public class BookingEmailContent {
         email.paragraph(resort.getLocation());
         email.link("Abrir en Google Maps", mapsUrl(resort));
 
+        if (counter) {
+            // La reserva de mostrador se cobró ahí: los cambios y los reintegros los arregla el balneario.
+            email.section("Si tenés que cancelar o cambiar algo", null);
+            email.paragraph("Para cancelar o cambiar algo, hablá con el balneario. Sus datos están al final de este email.");
+            if (booking.isWalkIn()) {
+                email.section("Guardala en tu cuenta",
+                        "Con una cuenta de Zolea tenés esta reserva en Mis reservas y podés calificar tu estadía.");
+                email.button("Creá tu cuenta", registerLink(booking));
+                email.link("Ya tengo cuenta", claimLink(booking));
+            }
+            return email.build(to, booking);
+        }
         email.section("Si tenés que cancelar", null);
         email.paragraph("Cancelando hasta dos días antes de la entrada te devolvemos el 100 %; el día anterior, "
                 + "el 50 %; desde el día de entrada ya no se puede cancelar. Se cancela desde Mis reservas.");
@@ -136,13 +151,17 @@ public class BookingEmailContent {
                 ? resort.getName() + " canceló tu reserva"
                 : "Cancelaste tu reserva en " + resort.getName();
         Email email = new Email("Se canceló tu reserva en " + resort.getName());
-        email.preheader(byResort ? "La canceló el balneario. " + refundLine(booking) : refundLine(booking));
+        // Lo de mostrador se pagó ahí: el reintegro no pasa por MercadoPago, lo arregla el balneario.
+        String refund = booking.madeAtCounter()
+                ? "Pagaste en el mostrador: el reintegro lo arreglás con el balneario."
+                : refundLine(booking);
+        email.preheader(byResort ? "La canceló el balneario. " + refund : refund);
         email.head("Reserva " + number(booking), "Cancelada", "#E9E1D3", INK_SOFT, title);
         email.facts(List.of(
                 new String[]{"Unidad", unitLabel(booking)},
                 new String[]{"Fechas", dateRange(booking)},
                 new String[]{"Canceló", byResort ? "El balneario" : "Vos"}));
-        email.callout(refundLine(booking));
+        email.callout(refund);
         email.paragraph("La " + unitLabel(booking) + " quedó libre para esos días. Si querés, podés volver a reservar.");
         email.button("Volver a reservar en " + resort.getName(), resortLink(resort));
         return email.build(to, booking);
@@ -202,6 +221,16 @@ public class BookingEmailContent {
     /** El enlace propio de la reserva: la página pública con los QR. */
     public String bookingLink(Booking booking) {
         return frontendUrl + "/booking-link/" + booking.getPublicCode();
+    }
+
+    /** «Creá tu cuenta» (GH-99): el registro con el email de la reserva y su código. */
+    private String registerLink(Booking booking) {
+        return frontendUrl + "/register?booking=" + booking.getPublicCode();
+    }
+
+    /** «Ya tengo cuenta» (GH-99): inicia sesión y suma la reserva a la cuenta. */
+    private String claimLink(Booking booking) {
+        return bookingLink(booking) + "/claim";
     }
 
     private String resortLink(Resort resort) {

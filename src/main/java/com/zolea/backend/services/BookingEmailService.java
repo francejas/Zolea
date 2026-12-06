@@ -82,11 +82,16 @@ public class BookingEmailService {
     }
 
     /**
-     * A quién va el email: a la cuenta del cliente. Una reserva de mostrador no tiene cuenta (su
-     * {@code client} es nulo o la cuenta comodín del mostrador), así que no recibe nada.
+     * A quién va el email: a la cuenta del cliente. Una reserva de mostrador sin cuenta (su
+     * {@code client} es nulo o la cuenta comodín del mostrador) recibe el email solo si se cargó el
+     * suyo (GH-99); una que ya se sumó a una cuenta, como cualquier otra, va a la cuenta.
+     * El email de reserva vencida no aplica al mostrador: nace confirmada.
      */
     static Optional<String> recipientOf(Booking booking) {
-        if (booking.isWalkIn() || booking.getClient() == null) {
+        if (booking.isWalkIn()) {
+            return Optional.ofNullable(booking.getWalkInEmail()).filter(email -> !email.isBlank());
+        }
+        if (booking.getClient() == null) {
             return Optional.empty();
         }
         return Optional.ofNullable(booking.getClient().getEmail()).filter(email -> !email.isBlank());
