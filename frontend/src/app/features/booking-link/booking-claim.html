@@ -1,0 +1,28 @@
+<section class="claim">
+  @switch (state()) {
+    @case ('working') {
+      <div class="claim__card" aria-busy="true" aria-label="Sumando la reserva a tu cuenta">
+        <z-skeleton width="60%" height="32px" />
+        <z-skeleton width="90%" height="16px" />
+      </div>
+    }
+
+    <!-- Un código que no existe: la página de error de siempre, sin decir nada del código. -->
+    @case ('not-found') {
+      <app-error-page [code]="404" />
+    }
+
+    @case ('refused') {
+      <div class="claim__card">
+        <h1 class="claim__title">No pudimos sumar la reserva</h1>
+        <z-alert variant="danger" [text]="message()" />
+        <div class="claim__actions">
+          <z-btn (click)="useAnotherAccount()">Ingresar con otro email</z-btn>
+          <a class="z-btn z-btn--secondary" [routerLink]="['/booking-link', code()]">
+            Ver la reserva
+          </a>
+        </div>
+      </div>
+    }
+  }
+</section>

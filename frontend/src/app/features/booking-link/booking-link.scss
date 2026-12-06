@@ -127,6 +127,12 @@
   border-top: var(--border);
 }
 
+.link__account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
 .link__ticket-skeleton {
   width: min(340px, 100%);
 }

@@ -42,6 +42,10 @@ export interface Booking {
   refundAmount: number | null;
   reviewed: boolean;
   payments: PaymentSummary[];
+  /** Reserva de mostrador (GH-99): el email que se cargó; `null` si no se cargó o no es de mostrador. */
+  walkInEmail: string | null;
+  /** Cuándo se sumó a una cuenta; `null` mientras sigue sin cuenta. */
+  claimedAt: string | null;
 }
 
 /**
@@ -64,6 +68,13 @@ export interface PublicBooking {
   resortContactPhone: string | null;
   resortContactEmail: string | null;
   guests: PublicGuest[];
+  /** Se cargó en el mostrador: se cobró ahí y los cambios se arreglan con el balneario. */
+  counterBooking: boolean;
+  /** Se puede sumar a una cuenta: de mostrador, con email, sin cuenta y sin cancelar. */
+  claimable: boolean;
+  /** Solo si `claimable`: el email y el titular, para precargar el registro. */
+  claimEmail: string | null;
+  claimName: string | null;
 }
 
 /** Una persona del enlace: su nombre y el contenido de su QR. */
@@ -106,6 +117,8 @@ export interface WalkInBookingRequest {
   rentalUnitId: number;
   walkInName: string;
   walkInDni: string;
+  /** Opcional (GH-99): recibe la confirmación y puede sumar la reserva a una cuenta. */
+  walkInEmail?: string;
   guests: GuestRequest[];
 }
 
