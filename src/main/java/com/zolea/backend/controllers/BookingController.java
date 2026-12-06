@@ -5,6 +5,7 @@ import com.zolea.backend.dtos.booking.BookingRequest;
 import com.zolea.backend.dtos.booking.BookingResponse;
 import com.zolea.backend.dtos.booking.CancellationResponse;
 import com.zolea.backend.dtos.booking.PaymentUrlResponse;
+import com.zolea.backend.dtos.booking.PublicBookingResponse;
 import com.zolea.backend.dtos.booking.WalkInBookingResponse;
 import com.zolea.backend.exceptions.booking.WalkInWithClientException;
 import com.zolea.backend.exceptions.booking.WebBookingWithWalkInException;
@@ -249,6 +250,20 @@ public class BookingController {
      * <p>Los tres parámetros son opcionales a propósito. Eran obligatorios, y si MercadoPago no
      * mandaba alguno la petición moría con un error en pantalla en lugar de mostrar la reserva.
      */
+    // El enlace de la reserva (GH-98): público, como los retornos de MercadoPago. Lo que lo protege es
+    // el código, largo y al azar; uno que no existe responde 404 como cualquier reserva.
+    @GetMapping("/link/{code}")
+    @Operation(summary = "La reserva de un enlace (público)",
+            description = "La página pública del enlace que llega por email: la reserva y el QR de cada persona, "
+                    + "sin iniciar sesión. Los QR van solo si la reserva está confirmada. No lleva DNI ni datos de la cuenta.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "La reserva del enlace"),
+            @ApiResponse(responseCode = "404", description = "No hay ninguna reserva con ese código", content = @Content)
+    })
+    public ResponseEntity<PublicBookingResponse> getByLink(@PathVariable String code) {
+        return ResponseEntity.ok(bookingService.getByPublicCode(code));
+    }
+
     @GetMapping("/success")
     @Operation(summary = "Retorno de pago exitoso (MercadoPago)",
             description = "Comprueba el pago contra MercadoPago y recién entonces confirma la reserva.")
