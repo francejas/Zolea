@@ -526,6 +526,33 @@ en su orden, y la **primera es la portada**: `coverPhotoUrl` es su `url`. Sin fo
 vacía y `coverPhotoUrl` sigue siendo la dirección que el balneario tenía cargada. La `url` es
 completa y pública, con caché larga: se pone tal cual en un `<img>`, que no manda el token.
 
+### El enlace de la reserva y los emails
+
+Cada reserva tiene un enlace propio que abre la reserva y los QR **sin iniciar sesión**. Es el que
+llega en los emails de la reserva, y la página del front es `/booking-link/{code}`:
+
+```
+GET /api/bookings/link/{code}            (público)  → 200 la reserva, o 404
+```
+
+- Trae el número de la reserva (`id`), el estado, las fechas, `days`, el total, la unidad, el
+  balneario con su contacto público (`resortContactPhone`, `resortContactEmail`, que pueden venir en
+  `null`) y `guests`: `[{ fullName, qrToken, isEntryValidated, lastEntryAt }]`. **No trae el DNI**
+  ni nada de la cuenta del cliente.
+- `guests` viene vacía si la reserva no está confirmada, como el Detalle: una pendiente no se pagó
+  y una cancelada ya no entra.
+- Un código que no existe responde `404` con el mismo texto que cualquier reserva que no existe.
+- Para cancelar o calificar se va a `/bookings/{id}`, que pide sesión.
+
+Los emails (confirmación con los QR, cancelación, recordatorio del día anterior y vencida) los
+manda el backend solo, después de guardar: el front no hace nada. En local llegan a Mailpit,
+`http://localhost:8025`.
+
+**El contacto público del balneario.** `PUT /api/resorts/my` suma `contactPhone` y `contactEmail`,
+opcionales: van siempre en el pedido, y vacíos se borran. El teléfono acepta números, espacios, `+`,
+guiones y paréntesis (de 6 a 30); si uno de los dos no vale, `400` con el campo en `campos`. Cada
+balneario (`GET /api/resorts/{id}` y `/my`) los trae; en `null`, no se muestran.
+
 ### Detalles que ahorran errores
 
 - **Las fechas incluyen los dos extremos.** Del 15 al 17 son **tres** días, y eso es lo que se

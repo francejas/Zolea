@@ -976,3 +976,16 @@ UPDATE resort SET review_summary = 'Los clientes elogian la tranquilidad del lug
 UPDATE resort SET review_summary = 'Los clientes destacan el ambiente, con mucha onda y buena música, ideal para ir con amigos. Como punto negativo, una persona cuenta que la carpa tenía la lona rota.' WHERE id_resort = 3;
 UPDATE resort SET review_summary = 'Los clientes lo recomiendan para ir con chicos: es un lugar tranquilo y con guardavidas atentos. Todavía hay una sola reseña con comentario y no hay críticas.' WHERE id_resort = 4;
 UPDATE resort SET review_summary = 'Los clientes destacan la playa ancha y casi vacía, ideal para desconectar. Todavía hay una sola reseña con comentario y no hay críticas.' WHERE id_resort = 5;
+
+-- =============================================================================
+-- GH-98: emails de la reserva
+-- Cada reserva tiene un código secreto para su enlace público (booking.public_code).
+-- La aplicación lo asigna al crear la reserva; las de este archivo entran por SQL,
+-- así que se les asigna acá uno largo y al azar a cada una. El de la demo sale de
+-- SHA2 sobre UUID() y RAND(): alcanza para datos de prueba, que se recargan en
+-- cada arranque.
+-- El contacto público va cargado solo en Zolea Club de Playa, para ver en la Ficha
+-- y en el pie de los emails cómo queda con contacto y sin él.
+-- =============================================================================
+UPDATE booking SET public_code = SHA2(CONCAT(id, '-', UUID(), '-', RAND()), 256) WHERE public_code IS NULL;
+UPDATE resort SET contact_phone = '+54 9 223 555-0100', contact_email = 'reservas@zoleaclub.com.ar' WHERE id_resort = 1;

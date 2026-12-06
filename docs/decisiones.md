@@ -513,3 +513,37 @@ qué ve la persona cuando no responde.
 **Lo que se paga.** Con la IA apagada, la persona ve el campo, lo usa y recién ahí se entera de que
 no anda. Y los resúmenes de la demo pueden quedar viejos respecto de las reseñas: se escribieron
 para las reseñas que carga el archivo y no se actualizan solos si se cambia ese archivo.
+
+## 20. Los emails de la reserva salen después de guardar, y el enlace va con un código propio
+
+**Problema.** El #98 suma cuatro emails (confirmación con los QR, cancelación, recordatorio y
+vencida) y un enlace público por reserva. Hacía falta que un email no demore ni rompa la operación,
+que no salga si la operación se revierte, que la confirmación no salga dos veces cuando llegan a la
+vez el aviso de MercadoPago y el retorno del navegador, y que el enlace no se pueda adivinar.
+
+**Decisión** (06/12/2026).
+
+- **El envío está detrás de `mail/Mailer`**, como la pasarela y la IA: `SmtpMailer` es el único que
+  sabe de SMTP, y las pruebas usan uno de mentira (`support/FakeMailer`). Sin `MAIL_HOST` no se manda
+  nada y queda en el log. En `dev` y en Docker el servidor por defecto es Mailpit, que no reenvía:
+  los datos de demostración tienen emails reales.
+- **El email se pide con un evento** (`BookingEmailEvent`) dentro de la transacción que cambia la
+  reserva, y sale en otro hilo **después del commit** (`@Async` y `AFTER_COMMIT`, como el resumen de
+  las reseñas). Si falla, se anota y no se reintenta: la reserva queda como estaba.
+- **La confirmación se pide solo donde la reserva pasa de pendiente a confirmada**
+  (`BookingService.confirmBookingPayment`). La segunda llegada la encuentra confirmada y no pide
+  nada; si las dos llegan juntas, el registro del pago es único en la base (decisión 8), la
+  transacción que pierde se revierte y su evento no sale.
+- **El recordatorio** lo busca una tarea cada cinco minutos desde las 18 h de Buenos Aires, con el
+  reloj de la aplicación, para las confirmadas que empiezan mañana y se crearon antes de esa hora.
+  Queda anotado en `booking.reminder_sent_at`, así sale una sola vez, y si la aplicación estaba
+  apagada a las 18 sale igual en cuanto arranca.
+- **El enlace usa `booking.public_code`**: 32 bytes al azar en Base64 para URL, distinto de los
+  `qrToken`, asignado al guardar la reserva. Un código que no existe responde `404` como cualquier
+  reserva. La página pública no muestra el DNI y muestra los QR solo de una reserva confirmada.
+- **El QR del email codifica el `qrToken` tal cual**, con la misma corrección (M) y el mismo margen
+  que el de la app: la entrada lo valida igual.
+
+**Lo que se paga.** Un email que falla no se vuelve a intentar: si el servidor de correo estaba
+caído, el cliente no lo recibe y le queda la app o el enlace. Y quien tenga el enlace ve la reserva
+y entra con sus QR, igual que quien tenga el email.
