@@ -547,3 +547,38 @@ vez el aviso de MercadoPago y el retorno del navegador, y que el enlace no se pu
 **Lo que se paga.** Un email que falla no se vuelve a intentar: si el servidor de correo estaba
 caído, el cliente no lo recibe y le queda la app o el enlace. Y quien tenga el enlace ve la reserva
 y entra con sus QR, igual que quien tenga el email.
+
+## 21. La reserva de mostrador con email se suma a una cuenta solo desde su enlace
+
+**Problema.** El #99 deja cargar un email en la reserva de mostrador para mandarle la confirmación y
+dejar que la persona la pase a una cuenta. Zolea no verifica los emails de las cuentas: si la suma
+se hiciera sola cuando coincide el email, cualquiera podría registrarse con el email de otro y
+quedarse con sus QR.
+
+**Decisión** (06/12/2026).
+
+- **Nunca se suma sola.** La suma exige el código del enlace (`booking.public_code`), que llegó a esa
+  casilla y es la prueba. Se hace de dos maneras: con sesión iniciada
+  (`POST /api/bookings/link/{code}/claim`) o al registrarse (`bookingCode` en `POST /api/clients`).
+- **Lo controla el backend, no el front.** En las dos el email tiene que ser el de la reserva
+  (sin mayúsculas ni espacios). La regla vive en `Booking.requireClaimableBy` y `claimFor`: no se suma
+  una cancelada ni una que ya está en una cuenta; repetir con la misma cuenta no hace nada.
+- **Al registrarse con un código que no sirve se rechaza el registro entero.** Una cuenta creada y sin
+  la reserva, con un error a medias, es peor que pedirle que revise.
+- **Una reserva sumada se anota en `claimed_at`** y su `client` pasa a ser la cuenta; sigue
+  guardando `walkInName`, que dice que se cobró en el mostrador. Deja de ser «de mostrador» para
+  el listado de clientes del balneario y para los emails, y entra en Mis reservas y en las reseñas
+  como cualquier otra. Los QR no cambian.
+- **Cambiar el email genera un `public_code` nuevo.** El enlace viejo pudo llegar a otra persona (una
+  dirección mal escrita) y no puede seguir mostrando la reserva ni dejando sumarla. Después se
+  reenvía la confirmación a la dirección nueva. No se puede cambiar el email de una reserva ya sumada
+  (el email es el de la cuenta), ni de una cancelada.
+- **Reenviar y cambiar son del propio balneario:** la reserva de otro responde `404`.
+- **La reserva de mostrador recibe la confirmación, el recordatorio y la cancelación del balneario**,
+  no el email de vencida (nace confirmada). Los textos hablan del mostrador: el total no dice «pagado
+  online» y el reintegro no pasa por MercadoPago, lo arregla el balneario.
+
+**Lo que se paga.** Quien tenga el enlace y una cuenta con el mismo email se lleva la reserva: es la
+misma confianza que ya tenía el enlace, que muestra los QR a quien lo abre. Con una dirección mal
+escrita que existe de verdad, esa persona recibe la reserva hasta que el balneario cambie el email.
+Cuando se verifiquen los emails de las cuentas se podrá sumar sola; eso es de producción.

@@ -52,6 +52,8 @@ classDiagram
         +LocalDateTime createdAt
         +String walkInName
         +String walkInDni
+        +String walkInEmail
+        +LocalDateTime claimedAt
         +occupiedDays() long
         +calculateTotalPrice(BigDecimal) BigDecimal
         +validateDateRange() void
@@ -126,7 +128,7 @@ classDiagram
   `orphanRemoval = true`). Antes de declararlo así, borrar una reserva dejaba códigos QR
   huérfanos que seguían siendo válidos.
 - **`Booking.client` es opcional.** Una reserva de mostrador la carga un administrador para
-  alguien que no tiene cuenta: el titular viaja en `walkInName` / `walkInDni`.
+  alguien que no tiene cuenta: el titular viaja en `walkInName` / `walkInDni`, y un email opcional en `walkInEmail`. Cuando esa reserva se suma a una cuenta, `claimedAt` guarda cuándo y `client` pasa a ser la cuenta (decisión 21).
 - **`Booking` → `Payment`** es de uno a varios y no de uno a uno, porque un cobro que falla y
   se reintenta genera un pago nuevo. De cada pago de la pasarela queda una sola fila:
   `gatewayPaymentId` es único.
@@ -184,6 +186,8 @@ erDiagram
         datetime created_at
         varchar walk_in_name
         varchar walk_in_dni
+        varchar walk_in_email
+        datetime claimed_at
         bigint id_client FK
         bigint id_rental_unit FK
     }
