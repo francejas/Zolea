@@ -20,6 +20,14 @@ describe('BookingsApi', () => {
 
   afterEach(() => http.verify());
 
+  it('byLink hace GET /api/bookings/link/{code}, sin sesión', () => {
+    api.byLink('abc_DEF-123').subscribe();
+
+    const req = http.expectOne(`${URL}/link/abc_DEF-123`);
+    expect(req.request.method).toBe('GET');
+    req.flush({});
+  });
+
   it('entries hace GET /api/bookings/{id}/entries', () => {
     api.entries(62).subscribe();
 

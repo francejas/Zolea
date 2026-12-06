@@ -55,6 +55,12 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/policies/cancellation-policy').then((m) => m.CancellationPolicy),
       },
+      // El enlace de cada reserva (GH-98), que llega por email: público, sin iniciar sesión.
+      {
+        path: 'booking-link/:code',
+        loadComponent: () =>
+          import('./features/booking-link/booking-link').then((m) => m.BookingLink),
+      },
       // Adonde mandan los guards a quien entra a una ruta de otro tipo de cuenta: la página 403. El
       // guard no cambia la barra de direcciones, así que se sigue viendo lo que se pidió.
       {
