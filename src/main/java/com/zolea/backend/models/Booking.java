@@ -89,6 +89,20 @@ public class Booking {
 
     @Column(name = "walk_in_dni")
     private String walkInDni;
+
+    /**
+     * El email del titular de una reserva de mostrador (GH-99), opcional: a esa casilla salen los
+     * emails de la reserva y con ese email se puede sumar la reserva a una cuenta. Null si no se cargó.
+     */
+    @Column(name = "walk_in_email", length = 254)
+    private String walkInEmail;
+
+    /**
+     * Cuándo la reserva de mostrador se sumó a una cuenta (GH-99); null mientras sigue sin cuenta.
+     * Desde ese momento {@code client} es la cuenta y la reserva deja de ser {@link #isWalkIn()}.
+     */
+    @Column(name = "claimed_at")
+    private LocalDateTime claimedAt;
     // -----
 
     // --- La cancelación, para el reintegro y para los avisos del panel del balneario ---
@@ -395,6 +409,90 @@ public class Booking {
      * código QR saliera con el nombre de quien realmente entra.
      */
     public boolean isWalkIn() {
+        return madeAtCounter() && claimedAt == null;
+    }
+
+    /**
+     * Si la reserva se cargó en el mostrador, la haya sumado después una cuenta o no. Sirve para lo
+     * que no cambia al sumarla: se cobró en el mostrador, así que los cambios y el reintegro se
+     * arreglan con el balneario.
+     */
+    public boolean madeAtCounter() {
         return walkInName != null && !walkInName.isBlank();
+    }
+
+    /** Si la reserva de mostrador ya se sumó a una cuenta. */
+    public boolean isClaimed() {
+        return claimedAt != null;
+    }
+
+    /**
+     * Comprueba que {@code email} pueda sumar esta reserva a una cuenta, sin sumarla. La suma es
+     * solo para una reserva de mostrador, con email, sin cuenta y sin cancelar, y solo con ese
+     * mismo email (sin importar mayúsculas ni espacios).
+     *
+     * @throws BookingStateException si no se puede, con el motivo.
+     */
+    public void requireClaimableBy(String email) {
+        if (status == Status.CANCELED) {
+            throw new BookingStateException("Esta reserva está cancelada: ya no se puede sumar a una cuenta.");
+        }
+        if (!isWalkIn()) {
+            throw new BookingStateException("Esta reserva ya está en una cuenta.");
+        }
+        if (walkInEmail == null || walkInEmail.isBlank()) {
+            throw new BookingStateException(
+                    "Esta reserva no tiene un email cargado: pedile al balneario que lo cargue.");
+        }
+        if (email == null || !walkInEmail.strip().equalsIgnoreCase(email.strip())) {
+            throw new BookingStateException(
+                    "Esta reserva se hizo con otro email. Iniciá sesión con ese email para sumarla.");
+        }
+    }
+
+    /**
+     * Suma la reserva de mostrador a una cuenta. Repetir con la misma cuenta no hace nada; sumarla a
+     * otra, cancelada o con otro email se rechaza. Nunca se llama sola por coincidir el email: la
+     * prueba de que llegó a esa casilla es el código del enlace.
+     *
+     * @return {@code true} si la sumó ahora, {@code false} si ya estaba en esa cuenta.
+     * @throws BookingStateException si no se puede, con el motivo.
+     */
+    public boolean claimFor(Client account, LocalDateTime now) {
+        if (isClaimed()) {
+            if (client != null && client.getIdClient().equals(account.getIdClient())) {
+                return false;
+            }
+            throw new BookingStateException("Esta reserva ya está en otra cuenta.");
+        }
+        requireClaimableBy(account.getEmail());
+        client = account;
+        claimedAt = now;
+        return true;
+    }
+
+    /**
+     * Cambia el email de una reserva de mostrador. El código del enlace se renueva: el enlace viejo
+     * pudo llegar a otra persona (una dirección mal escrita) y no tiene que seguir mostrando la
+     * reserva ni dejando sumarla.
+     *
+     * @throws BookingStateException si no es de mostrador, ya se sumó a una cuenta o está cancelada.
+     */
+    public void changeWalkInEmail(String email) {
+        requireEmailEditable();
+        walkInEmail = email;
+        publicCode = newPublicCode();
+    }
+
+    /** Que a la reserva se le pueda mandar o cambiar el email: de mostrador, sin cuenta y sin cancelar. */
+    public void requireEmailEditable() {
+        if (!isWalkIn()) {
+            throw new BookingStateException(isClaimed()
+                    ? "Esta reserva ya está en una cuenta: el email es el de la cuenta."
+                    : "Solo las reservas de mostrador tienen un email que cambiar.");
+        }
+        if (status == Status.CANCELED) {
+            throw new BookingStateException("La reserva está cancelada.");
+        }
     }
 }

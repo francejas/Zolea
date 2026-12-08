@@ -989,3 +989,21 @@ UPDATE resort SET review_summary = 'Los clientes destacan la playa ancha y casi 
 -- =============================================================================
 UPDATE booking SET public_code = SHA2(CONCAT(id, '-', UUID(), '-', RAND()), 256) WHERE public_code IS NULL;
 UPDATE resort SET contact_phone = '+54 9 223 555-0100', contact_email = 'reservas@zoleaclub.com.ar' WHERE id_resort = 1;
+
+-- =============================================================================
+-- GH-99: reserva de mostrador con email
+-- Una reserva de mostrador confirmada, con el email de Natalia Romero
+-- (nati.romero@gmail.com, cliente de la demo) y sin sumar a ninguna cuenta: sirve
+-- para probar «Ya tengo cuenta» (iniciar sesión como Natalia y abrir su enlace) y
+-- el panel (Reenviar email y Cambiar email). Su enlace es
+-- /booking-link/demo-mostrador-con-email. No sale ningún email al cargarla.
+-- Se carga en un día futuro (@today + 20 días) sobre la A-11 de Zolea Club de Playa.
+-- =============================================================================
+INSERT INTO booking (id, start_date, end_date, total_price, status, created_at,
+                     walk_in_name, walk_in_dni, walk_in_email, public_code, id_client, id_rental_unit)
+SELECT 3000, @today + INTERVAL 20 DAY, @today + INTERVAL 22 DAY, 3 * u.daily_price, 'CONFIRMED',
+       UTC_TIMESTAMP() - INTERVAL 3 HOUR, 'Natalia Romero', '40010010', 'nati.romero@gmail.com',
+       'demo-mostrador-con-email', NULL, u.id_rental_unit
+FROM rental_unit u WHERE u.id_rental_unit = 11;
+INSERT INTO guest (id_guest, full_name, dni, qr_token, last_entry_at, id_booking) VALUES
+(3000, 'Natalia Romero', '40010010', 'tok-03000-A1-NAT1', NULL, 3000);

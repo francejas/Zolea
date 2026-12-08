@@ -542,7 +542,8 @@ GET /api/bookings/link/{code}            (público)  → 200 la reserva, o 404
 - `guests` viene vacía si la reserva no está confirmada, como el Detalle: una pendiente no se pagó
   y una cancelada ya no entra.
 - Un código que no existe responde `404` con el mismo texto que cualquier reserva que no existe.
-- Para cancelar o calificar se va a `/bookings/{id}`, que pide sesión.
+- Para cancelar o calificar se va a `/bookings/{id}`, que pide sesión. En una reserva de mostrador
+  no: ahí se habla con el balneario (ver más abajo).
 
 Los emails (confirmación con los QR, cancelación, recordatorio del día anterior y vencida) los
 manda el backend solo, después de guardar: el front no hace nada. En local llegan a Mailpit,
@@ -552,6 +553,51 @@ manda el backend solo, después de guardar: el front no hace nada. En local lleg
 opcionales: van siempre en el pedido, y vacíos se borran. El teléfono acepta números, espacios, `+`,
 guiones y paréntesis (de 6 a 30); si uno de los dos no vale, `400` con el campo en `campos`. Cada
 balneario (`GET /api/resorts/{id}` y `/my`) los trae; en `null`, no se muestran.
+
+### Reserva de mostrador con email
+
+El administrador puede cargar un `walkInEmail` opcional en `POST /api/bookings/walkin` (validado como
+email; vacío es como no cargarlo; la reserva web lo rechaza con `400`). Con email, sale la
+confirmación con los QR, el enlace y los botones «Creá tu cuenta» y «Ya tengo cuenta».
+`BookingResponse` suma `walkInEmail` y `claimedAt` (cuándo se sumó a una cuenta; `null` si no).
+
+`GET /api/bookings/link/{code}` suma, para la página del enlace:
+
+- `counterBooking`: se cargó en el mostrador. Si es `true`, la página no ofrece cancelar ni
+  calificar: dice «Para cancelar o cambiar algo, hablá con el balneario».
+- `claimable`: se puede sumar a una cuenta (de mostrador, con email, sin cuenta y sin cancelar).
+- `claimEmail` y `claimName`: el email y el titular, **solo si `claimable`**, para precargar el
+  registro. Si no, `null`.
+
+Sumar la reserva a una cuenta:
+
+```
+POST /api/bookings/link/{code}/claim     (cliente con sesión) → 200 la reserva, ya en la cuenta
+POST /api/clients                        con "bookingCode": "{code}" → la suma al crear la cuenta
+```
+
+- El email de la sesión (o el del registro) tiene que ser el de la reserva, sin importar mayúsculas
+  ni espacios. Si no, `400`: «Esta reserva se hizo con otro email. Iniciá sesión con ese email para
+  sumarla.». También `400` si está cancelada o ya está en otra cuenta. Repetir con la misma cuenta
+  da `200` y no hace nada. Un código que no existe da `404`; un administrador, `403`.
+- **Nunca se suma sola por coincidir el email:** hace falta el código del enlace.
+- En el registro, si el código no sirve o el email no es el de la reserva, **se rechaza el registro
+  entero** con `400` (no queda una cuenta a medias). Sin `bookingCode` el registro es el de siempre.
+- Los QR no cambian al sumar la reserva. Queda en `GET /api/bookings/client/{id}` y se puede calificar
+  al terminar la estadía.
+- En el front: «Creá tu cuenta» abre `/register?booking={code}` (email fijo, nombre precargado) y
+  «Ya tengo cuenta» abre `/booking-link/{code}/claim`, que pide sesión de cliente y la suma.
+
+Para el panel del balneario (solo sus reservas; lo ajeno da `404`):
+
+```
+POST  /api/bookings/{id}/resend-email    → 204; vuelve a mandar la confirmación
+PATCH /api/bookings/{id}/email           { "email": "..." } → 200 la reserva con el email nuevo
+```
+
+Los dos piden una reserva de mostrador sin cuenta y sin cancelar (si no, `400`); reenviar pide además
+que tenga email. Cambiar el email **renueva el código del enlace** (el anterior da `404`) y manda la
+confirmación a la dirección nueva.
 
 ### Detalles que ahorran errores
 

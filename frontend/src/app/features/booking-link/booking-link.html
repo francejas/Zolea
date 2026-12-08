@@ -114,7 +114,43 @@
               }
             }
 
-            @if (booking.status !== 'CANCELED') {
+            @if (booking.counterBooking) {
+              <!-- Se cobró en el mostrador: acá no se cancela ni se califica, se habla con el balneario. -->
+              <div class="link__account">
+                <p class="link__hint">
+                  Para cancelar o cambiar algo, hablá con el balneario.
+                  @if (!booking.resortContactPhone && !booking.resortContactEmail) {
+                    Preguntá en el mostrador.
+                  } @else {
+                    Sus datos están arriba, en «Contacto del balneario».
+                  }
+                </p>
+                @if (booking.claimable) {
+                  <h2 class="link__subtitle">Guardala en tu cuenta</h2>
+                  <p class="link__hint">
+                    Con una cuenta de Zolea tenés la reserva en Mis reservas y podés calificar tu
+                    estadía.
+                  </p>
+                  <div class="link__account-actions">
+                    <a
+                      class="z-btn z-btn--primary"
+                      routerLink="/register"
+                      [queryParams]="{ booking: code() }"
+                    >
+                      Creá tu cuenta
+                    </a>
+                    <a
+                      class="z-btn z-btn--secondary"
+                      [routerLink]="['/booking-link', code(), 'claim']"
+                    >
+                      Ya tengo cuenta
+                    </a>
+                  </div>
+                } @else if (booking.status !== 'CANCELED') {
+                  <p class="link__hint">Esta reserva ya está guardada en una cuenta de Zolea.</p>
+                }
+              </div>
+            } @else if (booking.status !== 'CANCELED') {
               <div class="link__account">
                 <p class="link__hint">
                   @if (booking.status === 'PENDING') {

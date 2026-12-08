@@ -6,6 +6,7 @@ import { provideRouter, Router, withComponentInputBinding } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 import { environment } from '../../../../environments/environment';
 import { LoginResponse, Me } from '../../../core/api/auth.models';
+import { PublicBooking } from '../../../core/api/booking.models';
 import { ClientRequest } from '../../../core/api/client.models';
 import { SessionService } from '../../../core/session/session.service';
 import { Register } from './register';
@@ -50,6 +51,7 @@ describe('Register', () => {
             { path: 'login', component: Destination },
             { path: 'dashboard', component: Destination },
             { path: 'book/:id', component: Destination },
+            { path: 'bookings/:id', component: Destination },
             { path: '', pathMatch: 'full', component: Destination },
           ],
           withComponentInputBinding(),
@@ -359,6 +361,85 @@ describe('Register', () => {
       expect(alerts()[0].textContent).toContain('Creamos tu cuenta, pero no pudimos ingresar');
       expect(session.isLoggedIn()).toBe(false);
       expect(router.url).toBe('/register');
+    });
+  });
+
+  describe('desde una reserva de mostrador (Creá tu cuenta)', () => {
+    const LINK = `${environment.apiUrl}/api/bookings/link/codigo-largo`;
+    const publicBooking = (overrides: Partial<PublicBooking> = {}): PublicBooking => ({
+      id: 47,
+      status: 'CONFIRMED',
+      startDate: '2026-12-20',
+      endDate: '2026-12-22',
+      days: 3,
+      totalPrice: 36000,
+      rentalUnitIdentifier: 'C-07',
+      rentalUnitType: 'TENT',
+      resortId: 1,
+      resortName: 'Zolea Club de Playa',
+      resortLocation: 'Mar del Plata',
+      resortContactPhone: null,
+      resortContactEmail: null,
+      guests: [],
+      counterBooking: true,
+      claimable: true,
+      claimEmail: 'marta@correo.com',
+      claimName: 'Marta Gómez Ruiz',
+      ...overrides,
+    });
+
+    async function openFromBooking(booking: PublicBooking): Promise<void> {
+      await harness.navigateByUrl('/register?booking=codigo-largo', Register);
+      http.expectOne(LINK).flush(booking);
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+      page = harness.routeNativeElement as HTMLElement;
+    }
+
+    it('precarga el email, sin poder cambiarlo, y el nombre del titular, editable', async () => {
+      await openFromBooking(publicBooking());
+
+      expect(input('email').value).toBe('marta@correo.com');
+      expect(input('email').readOnly).toBe(true);
+      expect(input('first-name').value).toBe('Marta');
+      expect(input('last-name').value).toBe('Gómez Ruiz');
+      expect(input('first-name').readOnly).toBe(false);
+      expect(alerts()[0].textContent).toContain('Tu reserva se suma a tu cuenta');
+    });
+
+    it('al crear la cuenta manda el código y va a la reserva dentro de la cuenta', async () => {
+      await openFromBooking(publicBooking());
+      type('phone', newClient.phone);
+      type('dni', newClient.dni);
+      type('password', newClient.password);
+      await harness.fixture.whenStable();
+      await submit();
+
+      const create = http.expectOne(CLIENTS);
+      expect(create.request.body).toMatchObject({
+        email: 'marta@correo.com',
+        firstName: 'Marta',
+        bookingCode: 'codigo-largo',
+      });
+      create.flush({ idClient: 9, ...newClient, password: undefined });
+      await flushMicrotasks();
+      http
+        .expectOne(`${AUTH}/login`)
+        .flush({ token: 'jwt-de-prueba', clientId: 9, role: 'USER' } as LoginResponse);
+      await flushMicrotasks();
+      http.expectOne(`${AUTH}/me`).flush(newMe);
+      await flushMicrotasks();
+      await harness.fixture.whenStable();
+
+      expect(router.url).toBe('/bookings/47');
+    });
+
+    it('si la reserva ya no se puede sumar, avisa y deja crear la cuenta con cualquier email', async () => {
+      await openFromBooking(publicBooking({ claimable: false, claimEmail: null, claimName: null }));
+
+      expect(alerts()[0].textContent).toContain('Esta reserva ya no se puede sumar');
+      expect(input('email').readOnly).toBe(false);
+      expect(input('email').value).toBe('');
     });
   });
 

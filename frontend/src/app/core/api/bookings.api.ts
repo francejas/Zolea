@@ -41,6 +41,27 @@ export class BookingsApi {
     return this.http.get<PublicBooking>(`${this.apiUrl}/link/${encodeURIComponent(code)}`);
   }
 
+  /**
+   * Suma a la cuenta de la sesión la reserva de mostrador de un enlace (GH-99). Solo con el email
+   * de la reserva: con otro responde 400 con el aviso. Repetir con la misma cuenta no hace nada.
+   */
+  claim(code: string): Observable<Booking> {
+    return this.http.post<Booking>(`${this.apiUrl}/link/${encodeURIComponent(code)}/claim`, null);
+  }
+
+  /** Vuelve a mandar la confirmación de una reserva de mostrador a su email (Admin). */
+  resendEmail(id: number): Observable<void> {
+    return this.http.post<void>(`${this.apiUrl}/${id}/resend-email`, null);
+  }
+
+  /**
+   * Corrige el email de una reserva de mostrador y manda la confirmación a la dirección nueva
+   * (Admin). El enlace anterior deja de servir.
+   */
+  changeEmail(id: number, email: string): Observable<Booking> {
+    return this.http.patch<Booking>(`${this.apiUrl}/${id}/email`, { email });
+  }
+
   /** Las reservas de un cliente. Tiene que ser el de la sesión: las de otro responden 403. */
   byClient(clientId: number): Observable<Booking[]> {
     return this.http.get<Booking[]>(`${this.apiUrl}/client/${clientId}`);

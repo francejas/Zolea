@@ -5,6 +5,27 @@
       <p class="register__lead">Con tu cuenta reservás tu lugar en la playa.</p>
     </header>
 
+    <!-- «Creá tu cuenta» de una reserva de mostrador (GH-99). -->
+    @switch (claimState()) {
+      @case ('loading') {
+        <z-alert variant="info" text="Estamos trayendo los datos de tu reserva…" />
+      }
+      @case ('ready') {
+        <z-alert
+          variant="info"
+          title="Tu reserva se suma a tu cuenta"
+          text="Usá el email de la reserva. Al crear la cuenta, la reserva queda en Mis reservas."
+        />
+      }
+      @case ('unavailable') {
+        <z-alert
+          variant="warning"
+          title="Esta reserva ya no se puede sumar"
+          text="El enlace no sirve para sumarla (está cancelada, ya está en una cuenta o el email cambió). Podés crear tu cuenta igual."
+        />
+      }
+    }
+
     <!-- Arriba del formulario. -->
     @if (formError(); as message) {
       <z-alert variant="danger" [text]="message" />
@@ -39,7 +60,12 @@
         </z-field>
       </div>
 
-      <z-field [field]="registerForm.email" inputId="register-email" label="Email">
+      <z-field
+        [field]="registerForm.email"
+        inputId="register-email"
+        label="Email"
+        [help]="claimState() === 'ready' ? 'Es el email de tu reserva: no se puede cambiar.' : ''"
+      >
         <input
           #control
           id="register-email"
@@ -140,7 +166,13 @@
         </div>
       </z-field>
 
-      <z-btn class="register__submit" type="submit" block [loading]="registerForm().submitting()">
+      <z-btn
+        class="register__submit"
+        type="submit"
+        block
+        [disabled]="claimState() === 'loading'"
+        [loading]="registerForm().submitting()"
+      >
         {{ registerForm().submitting() ? 'Creando tu cuenta…' : 'Crear cuenta' }}
       </z-btn>
     </form>

@@ -38,6 +38,8 @@ export function aBooking(overrides: Partial<Booking> = {}): Booking {
     refundAmount: null,
     reviewed: false,
     payments: [],
+    walkInEmail: null,
+    claimedAt: null,
     ...overrides,
   };
 }

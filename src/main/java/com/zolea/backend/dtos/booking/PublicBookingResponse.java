@@ -38,7 +38,15 @@ public record PublicBookingResponse(
         @Schema(description = "El email de contacto del balneario; null si no lo cargó", nullable = true)
         String resortContactEmail,
         @Schema(description = "Una entrada por persona, con su QR. Vacía si la reserva no está confirmada")
-        List<Guest> guests
+        List<Guest> guests,
+        @Schema(description = "Si se cargó en el mostrador: se cobró ahí, así que cancelar o cambiar algo se arregla con el balneario, y no se puede cancelar ni calificar desde el enlace")
+        boolean counterBooking,
+        @Schema(description = "Si se puede sumar a una cuenta desde el enlace: de mostrador, con email, sin cuenta y sin cancelar")
+        boolean claimable,
+        @Schema(description = "El email de la reserva, para precargar el registro; solo si se puede sumar a una cuenta, si no null", nullable = true)
+        String claimEmail,
+        @Schema(description = "El nombre del titular, para precargar el registro; solo si se puede sumar a una cuenta, si no null", nullable = true)
+        String claimName
 ) {
 
     /** Una persona de la reserva y el contenido de su QR (el mismo que valida la entrada). */
@@ -60,6 +68,8 @@ public record PublicBookingResponse(
                         .map(g -> new Guest(g.getFullName(), g.getQrToken(), g.enteredOn(today), g.getLastEntryAt()))
                         .toList()
                 : List.of();
+        boolean claimable = booking.isWalkIn() && booking.getStatus() != Status.CANCELED
+                && booking.getWalkInEmail() != null && !booking.getWalkInEmail().isBlank();
         return new PublicBookingResponse(
                 booking.getId(),
                 booking.getStatus(),
@@ -74,6 +84,10 @@ public record PublicBookingResponse(
                 resort.getLocation(),
                 resort.getContactPhone(),
                 resort.getContactEmail(),
-                guests);
+                guests,
+                booking.madeAtCounter(),
+                claimable,
+                claimable ? booking.getWalkInEmail() : null,
+                claimable ? booking.getWalkInName() : null);
     }
 }

@@ -285,6 +285,48 @@ describe('WalkIn', () => {
     });
   });
 
+  describe('el email opcional del titular', () => {
+    it('si se carga, va en el pedido sin espacios de más', async () => {
+      await open();
+      await fillJuan();
+      await type('#walkin-email', '  juan@correo.com ');
+      await submit();
+
+      expect(http.expectOne(WALKIN).request.body).toMatchObject({ walkInEmail: 'juan@correo.com' });
+    });
+
+    it('sin email el pedido sale como siempre, sin el campo', async () => {
+      await open();
+      await fillJuan();
+      await submit();
+
+      expect(http.expectOne(WALKIN).request.body.walkInEmail).toBeUndefined();
+    });
+
+    it('un email mal escrito no sale y marca el campo', async () => {
+      await open();
+      await fillJuan();
+      await type('#walkin-email', 'juan-sin-arroba');
+      await submit();
+
+      http.expectNone(WALKIN);
+      expect(text(page)).toContain('Escribí un email válido.');
+    });
+
+    it('al confirmar dice a qué email se mandó la confirmación', async () => {
+      await open();
+      await fillJuan();
+      await type('#walkin-email', 'juan@correo.com');
+      await submit();
+      const response = confirmed();
+      response.booking.walkInEmail = 'juan@correo.com';
+      http.expectOne(WALKIN).flush(response, { status: 201, statusText: 'Created' });
+      await settle();
+
+      expect(text(page)).toContain('Mandamos la confirmación a juan@correo.com.');
+    });
+  });
+
   it('sin nombre o sin DNI del titular no sale y marca los campos', async () => {
     await open();
     await chooseUnit('A-01');

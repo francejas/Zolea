@@ -34,6 +34,9 @@ public record ClientRequest(
         String phone,
 
         @Schema(description = "DNI, sin puntos. Sirve para entrar al balneario si el cliente no tiene el código QR a mano", example = "40123456")
-        String dni
+        String dni,
+
+        @Schema(description = "Al registrarse desde «Creá tu cuenta» de una reserva de mostrador: el código de su enlace. La reserva queda en la cuenta nueva, y solo si el email es el de la reserva. Al editar el perfil no se usa", example = "kT3x...", nullable = true)
+        String bookingCode
 ) {
 }

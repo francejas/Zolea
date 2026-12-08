@@ -8,6 +8,7 @@ import com.zolea.backend.dtos.booking.PaymentSummaryResponse;
 import com.zolea.backend.dtos.booking.PublicBookingResponse;
 import com.zolea.backend.dtos.guest.GuestSummaryResponse;
 import com.zolea.backend.exceptions.booking.BookingNotFoundException;
+import com.zolea.backend.exceptions.booking.BookingStateException;
 import com.zolea.backend.exceptions.booking.UnitNotAvailableException;
 import com.zolea.backend.exceptions.client.ClientNotFoundException;
 import com.zolea.backend.exceptions.rentalunit.RentalUnitNotFoundException;
@@ -35,6 +36,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+
+import static org.springframework.util.StringUtils.hasText;
 
 @Slf4j
 /**
@@ -165,6 +168,8 @@ public class BookingService {
         // --- ASIGNAR LOS DATOS DE MOSTRADOR ---
         booking.setWalkInName(request.walkInName());
         booking.setWalkInDni(request.walkInDni());
+        // El email de mostrador (GH-99): opcional; un texto vacío es como no haberlo cargado.
+        booking.setWalkInEmail(hasText(request.walkInEmail()) ? request.walkInEmail().strip() : null);
         // --------------------------------------
 
         booking.calculateTotalPrice(rentalUnit.getDailyPrice());
@@ -300,7 +305,9 @@ public class BookingService {
                 booking.getCanceledBy(),
                 booking.getRefundAmount(),
                 reviewed,
-                payments
+                payments,
+                booking.getWalkInEmail(),
+                booking.getClaimedAt()
         );
     }
 
@@ -408,6 +415,56 @@ public class BookingService {
         Booking booking = bookingRepository.findByPublicCode(code)
                 .orElseThrow(() -> new BookingNotFoundException("Reserva no encontrada"));
         return PublicBookingResponse.of(booking, today());
+    }
+
+    /**
+     * Suma a la cuenta de {@code clientEmail} la reserva de mostrador de un enlace (GH-99).
+     *
+     * <p>Solo con el código del enlace y con el email de la sesión igual al de la reserva (sin
+     * importar mayúsculas ni espacios). Repetir con la misma cuenta no hace nada y no es error. No
+     * se suma una cancelada ni una que ya está en otra cuenta. Las entradas (los QR) no cambian.
+     *
+     * @throws BookingNotFoundException si el código no es de ninguna reserva.
+     * @throws com.zolea.backend.exceptions.booking.BookingStateException si no se puede, con el motivo.
+     */
+    @Transactional
+    public BookingResponse claimByPublicCode(String code, String clientEmail) {
+        Booking booking = bookingRepository.findByPublicCode(code)
+                .orElseThrow(() -> new BookingNotFoundException("Reserva no encontrada"));
+        Client account = clientRepository.findByEmail(clientEmail)
+                .orElseThrow(() -> new BookingNotFoundException("Reserva no encontrada"));
+        if (booking.claimFor(account, now())) {
+            bookingRepository.save(booking);
+        }
+        return mapToBookingResponse(booking);
+    }
+
+    /**
+     * Vuelve a mandar la confirmación de una reserva de mostrador a su email (GH-99), a pedido del
+     * balneario. La reserva tiene que ser del balneario (la de otro responde 404), con email, sin
+     * cuenta y sin cancelar.
+     */
+    @Transactional
+    public void resendWalkInEmail(Long bookingId, Long managedResortId) {
+        Booking booking = findInResort(bookingId, managedResortId);
+        booking.requireEmailEditable();
+        if (!hasText(booking.getWalkInEmail())) {
+            throw new BookingStateException("Esta reserva no tiene un email cargado.");
+        }
+        events.publishEvent(new BookingEmailEvent(booking.getId(), BookingEmailEvent.Kind.CONFIRMED));
+    }
+
+    /**
+     * Corrige el email de una reserva de mostrador y le manda la confirmación a la dirección nueva
+     * (GH-99). El enlace de antes deja de servir: se renueva el código.
+     */
+    @Transactional
+    public BookingResponse changeWalkInEmail(Long bookingId, Long managedResortId, String email) {
+        Booking booking = findInResort(bookingId, managedResortId);
+        booking.changeWalkInEmail(email.strip());
+        bookingRepository.save(booking);
+        events.publishEvent(new BookingEmailEvent(booking.getId(), BookingEmailEvent.Kind.CONFIRMED));
+        return mapToBookingResponse(booking);
     }
 
 

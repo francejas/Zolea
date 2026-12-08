@@ -12,9 +12,10 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { email, form, FormField, required, submit, validate } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
 import { LucideArrowLeft } from '@lucide/angular';
-import { Subject, Subscription, takeUntil } from 'rxjs';
+import { firstValueFrom, Subject, Subscription, takeUntil } from 'rxjs';
 import { todayIso } from '../../../../shared/utils/days';
 
 import {
@@ -45,11 +46,23 @@ import {
   unitLabel,
 } from '../../../bookings/booking-format';
 import { bookingHolder } from '../booking-filters';
-import { toUserMessage } from '../../../../core/errors/error-message';
+import { toFieldErrors, toUserMessage } from '../../../../core/errors/error-message';
+import { ZField } from '../../../../shared/z-field/z-field';
 
 @Component({
   selector: 'app-admin-booking-detail',
-  imports: [RouterLink, LucideArrowLeft, ErrorPage, ZAlert, ZBtn, ZEmpty, ZProblem, ZSkeleton],
+  imports: [
+    FormField,
+    RouterLink,
+    LucideArrowLeft,
+    ErrorPage,
+    ZAlert,
+    ZBtn,
+    ZEmpty,
+    ZField,
+    ZProblem,
+    ZSkeleton,
+  ],
   templateUrl: './booking-detail.html',
   styleUrl: './booking-detail.scss',
 })
@@ -58,6 +71,8 @@ export class AdminBookingDetail {
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly cancelDialog = viewChild<ElementRef<HTMLDialogElement>>('cancelDialog');
+
+  private readonly emailDialog = viewChild<ElementRef<HTMLDialogElement>>('emailDialog');
 
   private readonly reload = signal(0);
   private readonly changed = new Subject<void>();
@@ -87,6 +102,19 @@ export class AdminBookingDetail {
   protected readonly canceling = signal(false);
   protected readonly dialogOpen = signal(false);
   protected readonly terms = signal<CancellationResponse | null>(null);
+
+  /** El email de una reserva de mostrador (GH-99): el formulario de «Cambiar email». */
+  protected readonly emailForm = form(signal({ email: '' }), (path) => {
+    required(path.email, { message: 'Escribí el email.' });
+    validate(path.email, ({ value }) =>
+      value() !== value().trim()
+        ? { kind: 'trim', message: 'Sin espacios al principio ni al final.' }
+        : undefined,
+    );
+    email(path.email, { message: 'Escribí un email válido.' });
+  });
+  protected readonly emailError = signal('');
+  protected readonly resending = signal(false);
 
   protected readonly refund = computed(() => (this.booking() ? manualRefund(this.booking()!) : 0));
 
@@ -212,6 +240,85 @@ export class AdminBookingDetail {
           this.actionError.set(toUserMessage(error));
         },
       });
+  }
+
+  /** Si la reserva se cargó en el mostrador y todavía se le puede mandar o cambiar el email. */
+  protected canManageEmail(booking: Booking): boolean {
+    return (
+      booking.walkInName !== null && booking.claimedAt === null && booking.status !== 'CANCELED'
+    );
+  }
+
+  protected resendEmail(): void {
+    const booking = this.booking();
+    if (!booking || this.resending()) return;
+    this.resending.set(true);
+    this.notice.set('');
+    this.actionError.set('');
+    this.api
+      .resendEmail(booking.id)
+      .pipe(takeUntil(this.changed), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.resending.set(false);
+          this.notice.set(`Mandamos otra vez la confirmación a ${booking.walkInEmail}.`);
+        },
+        error: (error: HttpErrorResponse) => {
+          this.resending.set(false);
+          this.actionError.set(toUserMessage(error));
+        },
+      });
+  }
+
+  protected openEmailDialog(): void {
+    const booking = this.booking();
+    if (!booking || this.dialogOpen()) return;
+    this.emailForm().reset({ email: booking.walkInEmail ?? '' });
+    this.emailError.set('');
+    this.notice.set('');
+    this.dialogOpen.set(true);
+    this.emailDialog()?.nativeElement.showModal();
+  }
+
+  protected closeEmailDialog(): void {
+    if (this.emailForm().submitting()) return;
+    this.emailDialog()?.nativeElement.close();
+    this.dialogOpen.set(false);
+  }
+
+  protected onEmailDialogCancel(event: Event): void {
+    event.preventDefault();
+    this.closeEmailDialog();
+  }
+
+  protected onEmailSubmit(event: Event): void {
+    event.preventDefault();
+    void this.saveEmail();
+  }
+
+  private async saveEmail(): Promise<void> {
+    const booking = this.booking();
+    if (!booking || this.emailForm().submitting()) return;
+    this.emailError.set('');
+
+    await submit(this.emailForm, async () => {
+      try {
+        const updated = await firstValueFrom(
+          this.api.changeEmail(booking.id, this.emailForm().value().email),
+        );
+        this.booking.set(updated);
+        this.emailDialog()?.nativeElement.close();
+        this.dialogOpen.set(false);
+        this.notice.set(`Cambiamos el email y mandamos la confirmación a ${updated.walkInEmail}.`);
+        return;
+      } catch (error) {
+        const err = error as HttpErrorResponse;
+        const fieldErrors = toFieldErrors(this.emailForm, err);
+        if (fieldErrors.length > 0) return fieldErrors;
+        this.emailError.set(toUserMessage(err));
+        return;
+      }
+    });
   }
 
   protected closeCancel(): void {

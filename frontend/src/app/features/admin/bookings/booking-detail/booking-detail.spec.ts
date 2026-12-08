@@ -451,6 +451,105 @@ describe('Detalle de reserva del administrador', () => {
     });
   });
 
+  describe('el email de una reserva de mostrador (GH-99)', () => {
+    const counter = (overrides = {}) =>
+      aBooking({
+        idClient: null,
+        walkInName: 'Marta Gómez',
+        walkInEmail: 'marta@correo.com',
+        ...overrides,
+      });
+
+    it('muestra el email y los botones Reenviar y Cambiar email', async () => {
+      await respond(counter());
+
+      expect(text(section('email-title'))).toContain('marta@correo.com');
+      expect(button('Reenviar email', section('email-title'))).toBeDefined();
+      expect(button('Cambiar email', section('email-title'))).toBeDefined();
+    });
+
+    it('una reserva común no tiene esta tarjeta', async () => {
+      await respond(aBooking());
+
+      expect(page.querySelector('section[aria-labelledby="email-title"]')).toBeNull();
+    });
+
+    it('ya sumada a una cuenta lo dice y no deja cambiar el email', async () => {
+      await respond(counter({ claimedAt: '2026-01-16T10:00:00', idClient: 9 }));
+
+      expect(text(section('email-title'))).toContain('ya está en una cuenta');
+      expect(button('Cambiar email', section('email-title'))).toBeUndefined();
+      expect(button('Reenviar email', section('email-title'))).toBeUndefined();
+    });
+
+    it('sin email cargado deja cargarlo, pero no reenviar', async () => {
+      await respond(counter({ walkInEmail: null }));
+
+      expect(button('Reenviar email', section('email-title'))).toBeUndefined();
+      expect(button('Cargar email', section('email-title'))).toBeDefined();
+    });
+
+    it('Reenviar email pide el reenvío y lo confirma', async () => {
+      await respond(counter());
+
+      button('Reenviar email', section('email-title')).click();
+      const req = http.expectOne(`${API}/47/resend-email`);
+      expect(req.request.method).toBe('POST');
+      req.flush(null, { status: 204, statusText: 'No Content' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(text(page)).toContain('Mandamos otra vez la confirmación a marta@correo.com.');
+    });
+
+    it('Cambiar email manda el email nuevo y muestra el cambio', async () => {
+      await respond(counter());
+
+      button('Cambiar email', section('email-title')).click();
+      fixture.detectChanges();
+      const input = page.querySelector<HTMLInputElement>('#booking-email')!;
+      expect(input.value).toBe('marta@correo.com');
+      input.value = 'nueva@correo.com';
+      input.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+      button(
+        'Guardar y reenviar',
+        page.querySelector('dialog[aria-labelledby="email-dialog-title"]')!,
+      ).click();
+      await fixture.whenStable();
+
+      const req = http.expectOne(`${API}/47/email`);
+      expect(req.request.method).toBe('PATCH');
+      expect(req.request.body).toEqual({ email: 'nueva@correo.com' });
+      req.flush(counter({ walkInEmail: 'nueva@correo.com' }));
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(text(section('email-title'))).toContain('nueva@correo.com');
+      expect(text(page)).toContain(
+        'Cambiamos el email y mandamos la confirmación a nueva@correo.com.',
+      );
+    });
+
+    it('un email mal escrito no sale', async () => {
+      await respond(counter());
+
+      button('Cambiar email', section('email-title')).click();
+      fixture.detectChanges();
+      const input = page.querySelector<HTMLInputElement>('#booking-email')!;
+      input.value = 'sin-arroba';
+      input.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+      button(
+        'Guardar y reenviar',
+        page.querySelector('dialog[aria-labelledby="email-dialog-title"]')!,
+      ).click();
+      await fixture.whenStable();
+
+      http.expectNone(`${API}/47/email`);
+    });
+  });
+
   it('maneja una lista vacía de personas', async () => {
     await respond(aBooking({ guests: [] }));
 

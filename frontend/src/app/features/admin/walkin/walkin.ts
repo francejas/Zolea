@@ -1,7 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { applyEach, form, FormField, pattern, required, submit } from '@angular/forms/signals';
+import {
+  applyEach,
+  form,
+  FormField,
+  pattern,
+  required,
+  submit,
+  validate,
+} from '@angular/forms/signals';
 import { LucidePlus, LucidePrinter, LucideTrash2, LucideUserPlus } from '@lucide/angular';
 import { catchError, firstValueFrom, map, of, switchMap, tap } from 'rxjs';
 import { Booking, GuestRequest } from '../../../core/api/booking.models';
@@ -27,13 +35,21 @@ type LoadState = 'loading' | 'ready' | 'no-resort' | 'error';
 interface WalkInModel {
   walkInName: string;
   walkInDni: string;
+  /** Opcional (GH-99): recibe la confirmación y puede sumar la reserva a una cuenta. */
+  walkInEmail: string;
   guests: GuestRequest[];
 }
 
 const DNI = /^\d{7,8}$/;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DNI_MESSAGE = 'El DNI son 7 u 8 números, sin puntos.';
 
-const emptyModel = (): WalkInModel => ({ walkInName: '', walkInDni: '', guests: [] });
+const emptyModel = (): WalkInModel => ({
+  walkInName: '',
+  walkInDni: '',
+  walkInEmail: '',
+  guests: [],
+});
 
 /** Lo que hace falta para pedir las ocupadas: el balneario y las dos fechas. */
 interface OccupiedQuery {
@@ -100,6 +116,13 @@ export class WalkIn {
     required(path.walkInName, { message: 'Escribí el nombre del titular.' });
     required(path.walkInDni, { message: 'Escribí el DNI del titular.' });
     pattern(path.walkInDni, DNI, { message: DNI_MESSAGE });
+    // Opcional: vacío es válido; si se escribe, tiene que ser un email.
+    validate(path.walkInEmail, ({ value }) => {
+      const text = value().trim();
+      return text !== '' && !EMAIL.test(text)
+        ? { kind: 'email', message: 'Escribí un email válido.' }
+        : undefined;
+    });
     applyEach(path.guests, (guest) => {
       required(guest.fullName, { message: 'Escribí el nombre completo.' });
       required(guest.dni, { message: 'Escribí el DNI.' });
@@ -329,6 +352,7 @@ export class WalkIn {
             rentalUnitId: unit.idRentalUnit,
             walkInName: value.walkInName.trim(),
             walkInDni: value.walkInDni.trim(),
+            walkInEmail: value.walkInEmail.trim() || undefined,
             guests: value.guests.map(cleanGuest),
           }),
         );

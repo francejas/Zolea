@@ -17,6 +17,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +40,7 @@ public class ClientService {
     private final ClientRepository clientRepository;
     private final BookingRepository bookingRepository;
     private final PasswordEncoder passwordEncoder;
+    private final Clock clock;
 
     public List<ClientResponse> getAll() {
         return clientRepository.findAll()
@@ -71,6 +74,17 @@ public class ClientService {
             throw new ClientInvalidRegisterException("La contraseña es obligatoria");
         }
 
+        // Registrarse desde «Creá tu cuenta» de una reserva de mostrador (GH-99): se comprueba ANTES de
+        // crear la cuenta, así un código que no sirve o un email que no es el de la reserva rechaza el
+        // registro entero y no queda una cuenta a medias. Nunca se suma por coincidir el email: hace
+        // falta el código del enlace.
+        Booking toClaim = null;
+        if (request.bookingCode() != null && !request.bookingCode().isBlank()) {
+            toClaim = bookingRepository.findByPublicCode(request.bookingCode())
+                    .orElseThrow(() -> new ClientInvalidRegisterException("El enlace de la reserva no es válido"));
+            toClaim.requireClaimableBy(request.email());
+        }
+
         Client client = new Client();
         client.setFirstName(request.firstName());
         client.setLastName(request.lastName());
@@ -78,8 +92,14 @@ public class ClientService {
         client.setPasswordHash(passwordEncoder.encode(request.password()));
         client.setPhone(request.phone());
         client.setDni(request.dni());
+        Client saved = clientRepository.save(client);
 
-        return mapToResponse(clientRepository.save(client));
+        if (toClaim != null) {
+            toClaim.claimFor(saved, LocalDateTime.now(clock));
+            bookingRepository.save(toClaim);
+        }
+
+        return mapToResponse(saved);
     }
 
     @Transactional

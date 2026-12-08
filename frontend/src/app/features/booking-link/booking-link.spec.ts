@@ -27,6 +27,10 @@ function booking(overrides: Partial<PublicBooking> = {}): PublicBooking {
       { fullName: 'Ana Pérez', qrToken: 'qr-ana', isEntryValidated: false, lastEntryAt: null },
       { fullName: 'Beto Gómez', qrToken: 'qr-beto', isEntryValidated: false, lastEntryAt: null },
     ],
+    counterBooking: false,
+    claimable: false,
+    claimEmail: null,
+    claimName: null,
     ...overrides,
   };
 }
@@ -115,6 +119,45 @@ describe('BookingLink', () => {
     expect(text(link)).toBe('Ir a mi reserva');
     expect(link.getAttribute('href')).toBe('/bookings/47');
     expect(text(page.querySelector('.link__account'))).toContain('Para cancelarla o calificarla');
+  });
+
+  describe('una reserva de mostrador', () => {
+    const counter = (overrides: Partial<PublicBooking> = {}) =>
+      booking({
+        counterBooking: true,
+        claimable: true,
+        claimEmail: 'marta@correo.com',
+        claimName: 'Marta Gómez',
+        ...overrides,
+      });
+
+    it('muestra los dos botones, la aclaración y ni cancelar ni calificar', async () => {
+      await open(counter());
+
+      const account = page.querySelector('.link__account')!;
+      const links = Array.from(account.querySelectorAll<HTMLAnchorElement>('a'));
+      expect(links.map((a) => text(a))).toEqual(['Creá tu cuenta', 'Ya tengo cuenta']);
+      expect(links[0].getAttribute('href')).toBe('/register?booking=codigo-largo');
+      expect(links[1].getAttribute('href')).toBe('/booking-link/codigo-largo/claim');
+      expect(text(account)).toContain('Para cancelar o cambiar algo, hablá con el balneario');
+      expect(text(page)).not.toContain('Ir a mi reserva');
+      expect(page.querySelectorAll('app-guest-qr')).toHaveLength(2);
+    });
+
+    it('ya sumada a una cuenta, no ofrece sumarla de nuevo', async () => {
+      await open(counter({ claimable: false, claimEmail: null, claimName: null }));
+
+      const account = page.querySelector('.link__account')!;
+      expect(account.querySelectorAll('a')).toHaveLength(0);
+      expect(text(account)).toContain('ya está guardada en una cuenta');
+      expect(text(account)).toContain('Para cancelar o cambiar algo');
+    });
+
+    it('cancelada, no ofrece sumarla', async () => {
+      await open(counter({ status: 'CANCELED', claimable: false, guests: [] }));
+
+      expect(page.querySelectorAll('.link__account a')).toHaveLength(0);
+    });
   });
 
   it('una pendiente avisa que falta pagar y no muestra entradas', async () => {
