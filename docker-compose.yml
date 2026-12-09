@@ -54,6 +54,26 @@ services:
       # IA con Gemini (GH-69): sin clave la IA queda apagada y la app anda igual
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ZOLEA_AI_ENABLED: ${ZOLEA_AI_ENABLED:-true}
+      # Emails de la reserva (GH-98): por defecto al Mailpit de abajo, que no reenvía nada
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-no-responder@zolea.com}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-soporte@zolea.com}
+
+  # ==========================================
+  # SERVICIO 3: Mailpit, la casilla de prueba (GH-98)
+  # ==========================================
+  # Recibe todos los emails de la aplicación y los muestra en http://localhost:8025, sin
+  # reenviarlos: los datos de demostración tienen emails reales. Para correr el backend fuera de
+  # Docker: docker compose up -d db mailpit
+  mailpit:
+    image: axllent/mailpit:v1.27
+    container_name: zolea-mailpit
+    ports:
+      - "8025:8025"
+      - "1025:1025"
 
 volumes:
   # Esto guarda la info para que las reservas no se borren si apagás la compu

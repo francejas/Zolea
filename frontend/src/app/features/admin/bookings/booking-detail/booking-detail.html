@@ -62,6 +62,12 @@
           </div>
         </header>
 
+        @if (actionError(); as message) {
+          @if (!dialogOpen()) {
+            <z-alert variant="danger" [text]="message" />
+          }
+        }
+
         @if (notice(); as message) {
           <z-alert variant="success" [text]="message" />
         }
@@ -194,6 +200,47 @@
             }
           </section>
         </div>
+
+        @if (b.walkInName !== null) {
+          <section class="detail__card" aria-labelledby="email-title">
+            <h2 id="email-title">Email del titular</h2>
+
+            @if (b.claimedAt !== null) {
+              <p>Esta reserva ya está en una cuenta de Zolea: los emails van a la cuenta.</p>
+            } @else if (b.walkInEmail) {
+              <p>
+                <strong>{{ b.walkInEmail }}</strong>
+              </p>
+              <p class="detail__muted">
+                Le llegan la confirmación con las entradas, el recordatorio y, si la cancelás, el
+                aviso de cancelación.
+              </p>
+            } @else {
+              <p class="detail__muted">
+                No se cargó un email: el titular no recibe nada. Podés cargarlo ahora y le mandamos
+                la confirmación.
+              </p>
+            }
+
+            @if (canManageEmail(b)) {
+              <div class="detail__actions">
+                @if (b.walkInEmail) {
+                  <z-btn
+                    variant="secondary"
+                    [disabled]="dialogOpen()"
+                    [loading]="resending()"
+                    (click)="resendEmail()"
+                  >
+                    Reenviar email
+                  </z-btn>
+                }
+                <z-btn variant="secondary" [disabled]="dialogOpen()" (click)="openEmailDialog()">
+                  {{ b.walkInEmail ? 'Cambiar email' : 'Cargar email' }}
+                </z-btn>
+              </div>
+            }
+          </section>
+        }
 
         <section class="detail__stack" aria-labelledby="guests-title">
           <h2 id="guests-title">Titular y acompañantes</h2>
@@ -369,4 +416,51 @@
       {{ canceling() ? 'Cancelando…' : 'Confirmar cancelación' }}
     </z-btn>
   </div>
+</dialog>
+
+<dialog
+  #emailDialog
+  class="z-modal"
+  aria-labelledby="email-dialog-title"
+  aria-describedby="email-dialog-description"
+  (cancel)="onEmailDialogCancel($event)"
+>
+  <form novalidate (submit)="onEmailSubmit($event)">
+    <h2 id="email-dialog-title" class="z-modal__title">Email del titular</h2>
+
+    <p id="email-dialog-description" class="z-modal__body">
+      Mandamos la confirmación a esta dirección. El enlace anterior deja de servir.
+    </p>
+
+    @if (emailError(); as message) {
+      <z-alert variant="danger" [text]="message" />
+    }
+
+    <z-field [field]="emailForm.email" inputId="booking-email" label="Email">
+      <input
+        id="booking-email"
+        class="z-input"
+        type="email"
+        inputmode="email"
+        autocomplete="off"
+        autocapitalize="none"
+        spellcheck="false"
+        [formField]="emailForm.email"
+      />
+    </z-field>
+
+    <div class="z-modal__actions">
+      <z-btn
+        variant="secondary"
+        block
+        [disabled]="emailForm().submitting()"
+        (click)="closeEmailDialog()"
+      >
+        Volver
+      </z-btn>
+      <z-btn type="submit" block [loading]="emailForm().submitting()">
+        {{ emailForm().submitting() ? 'Guardando…' : 'Guardar y reenviar' }}
+      </z-btn>
+    </div>
+  </form>
 </dialog>

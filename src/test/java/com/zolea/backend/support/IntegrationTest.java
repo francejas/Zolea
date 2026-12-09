@@ -47,10 +47,14 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>La IA es la de mentira ({@link FakeAiAssistant}), que sin respuesta cargada se porta como la de
  * verdad sin clave. Va acá y no en cada prueba que la usa para no sumar contextos de Spring: cada
  * uno abre su propio pool de conexiones y la base tiene un tope.
+ *
+ * <p>Por lo mismo, el envío de emails es el de mentira ({@link FakeMailer}, GH-98). Como cada prueba
+ * se revierte, los emails que salen después del commit no salen acá: las pruebas que los necesitan
+ * llaman al envío directo o corren fuera de esta transacción.
  */
 @SpringBootTest
 @ActiveProfiles("test")
-@Import(FakeAiAssistant.Config.class)
+@Import({FakeAiAssistant.Config.class, FakeMailer.Config.class})
 @Transactional
 public abstract class IntegrationTest {
 

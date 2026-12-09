@@ -55,6 +55,20 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/policies/cancellation-policy').then((m) => m.CancellationPolicy),
       },
+      // El enlace de cada reserva (GH-98), que llega por email: público, sin iniciar sesión.
+      {
+        path: 'booking-link/:code',
+        loadComponent: () =>
+          import('./features/booking-link/booking-link').then((m) => m.BookingLink),
+      },
+      // «Ya tengo cuenta» (GH-99): suma a la cuenta la reserva de mostrador del enlace. Pide sesión de
+      // cliente: sin sesión el guard manda a ingresar y vuelve acá.
+      {
+        path: 'booking-link/:code/claim',
+        canActivate: [authGuard, roleGuard('USER')],
+        loadComponent: () =>
+          import('./features/booking-link/booking-claim').then((m) => m.BookingClaim),
+      },
       // Adonde mandan los guards a quien entra a una ruta de otro tipo de cuenta: la página 403. El
       // guard no cambia la barra de direcciones, así que se sigue viendo lo que se pidió.
       {

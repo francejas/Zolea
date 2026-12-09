@@ -92,6 +92,28 @@
           </section>
         }
 
+        <!-- El contacto público del balneario (GH-98): solo lo que cargó en Mi balneario. -->
+        @if (resort.contactPhone || resort.contactEmail) {
+          <section class="detail__section" aria-labelledby="detail-contact-title">
+            <h2 id="detail-contact-title">Contacto</h2>
+            <p>Por tu reserva: cambios, cancelaciones o cómo llegar.</p>
+            <ul class="detail__contact">
+              @if (resort.contactPhone; as phone) {
+                <li>
+                  <svg lucidePhone class="z-icon" aria-hidden="true"></svg>
+                  <a class="z-link" [href]="'tel:' + telHref(phone)">{{ phone }}</a>
+                </li>
+              }
+              @if (resort.contactEmail; as contactEmail) {
+                <li>
+                  <svg lucideMail class="z-icon" aria-hidden="true"></svg>
+                  <a class="z-link" [href]="'mailto:' + contactEmail">{{ contactEmail }}</a>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
         @if (resort.active) {
           <!-- Solo en el celular: en la computadora las fechas van en la tarjeta del costado. -->
           <section class="detail__section detail__dates">

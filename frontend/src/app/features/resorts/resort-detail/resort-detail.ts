@@ -2,7 +2,14 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { LucideChevronLeft, LucideDynamicIcon, LucideMapPin, LucideQuote } from '@lucide/angular';
+import {
+  LucideChevronLeft,
+  LucideDynamicIcon,
+  LucideMail,
+  LucideMapPin,
+  LucidePhone,
+  LucideQuote,
+} from '@lucide/angular';
 import { catchError, map, of, switchMap, tap } from 'rxjs';
 import { RentalUnit, Resort, UnitType } from '../../../core/api/resort.models';
 import { ResortsApi } from '../../../core/api/resorts.api';
@@ -48,7 +55,9 @@ const TYPE_NAME: Record<UnitType, string> = { UMBRELLA: 'Sombrilla', TENT: 'Carp
   imports: [
     LucideChevronLeft,
     LucideDynamicIcon,
+    LucideMail,
     LucideMapPin,
+    LucidePhone,
     LucideQuote,
     ResortPlan,
     ResortReviews,
@@ -102,6 +111,11 @@ export class ResortDetail {
 
   protected readonly typeName = TYPE_NAME;
   protected readonly amenityIcon = amenityIcon;
+
+  /** El teléfono para un enlace `tel:`: solo el + y los números, sin espacios ni guiones. */
+  protected telHref(phone: string): string {
+    return phone.replace(/[^0-9+]/g, '');
+  }
 
   /** Cada vez que sube, se vuelve a pedir el balneario: es lo que hace Reintentar. */
   private readonly attempt = signal(0);

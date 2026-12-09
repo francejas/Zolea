@@ -1,0 +1,29 @@
+/* «Ya tengo cuenta» (GH-99): una tarjeta angosta, como Ingresar. */
+
+.claim {
+  display: grid;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--gutter) var(--space-8);
+}
+
+.claim__card {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: var(--border);
+  border-radius: var(--radius-m);
+  background: var(--color-surface);
+}
+
+.claim__title {
+  margin: 0;
+  font: 400 28px / var(--leading-title) var(--font-display);
+  text-wrap: balance;
+}
+
+.claim__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

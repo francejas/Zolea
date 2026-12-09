@@ -1,0 +1,149 @@
+/* El enlace de la reserva (GH-98). Copia el Detalle de la reserva: una columna en el celular y, en la
+   computadora, la reserva a la izquierda y las entradas a la derecha. Las entradas van todas
+   seguidas, sin paso de una a otra. Los datos usan z-facts y z-total, como el Detalle. */
+
+.link {
+  display: grid;
+  gap: var(--space-5);
+  max-width: var(--container);
+  margin: 0 auto;
+  padding: var(--space-6) var(--gutter) var(--space-8);
+}
+
+.link__layout {
+  display: grid;
+  gap: var(--space-7);
+}
+
+.link__info,
+.link__side {
+  display: grid;
+  gap: var(--space-5);
+  align-content: start;
+}
+
+.link__head {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.link__head .z-eyebrow {
+  margin: 0;
+}
+
+.link__title {
+  margin: 0;
+  font: 400 32px / var(--leading-title) var(--font-display);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.link__subtitle {
+  margin: 0;
+  font: 400 var(--text-display-s) / var(--leading-title) var(--font-display);
+}
+
+.link__hint {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+.z-facts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+}
+
+.z-facts li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.z-facts .z-icon {
+  color: var(--color-ink-soft);
+}
+
+.z-total {
+  display: grid;
+  gap: 2px;
+  padding-top: var(--space-4);
+  border-top: var(--border);
+}
+
+.z-total span {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.z-total strong {
+  font-size: 18px;
+}
+
+.link__contact {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: var(--border);
+}
+
+.link__contact-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link__contact-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-min);
+  overflow-wrap: anywhere;
+}
+
+.link__tickets {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.link__ticket-list {
+  display: grid;
+  gap: var(--space-5);
+  justify-items: center;
+}
+
+/* Lo que pide iniciar sesión va al final, separado: en la puerta lo que importa son las entradas. */
+.link__account {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: var(--border);
+}
+
+.link__account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.link__ticket-skeleton {
+  width: min(340px, 100%);
+}
+
+@media (min-width: 1024px) {
+  .link__layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
+    align-items: start;
+  }
+
+  .link__ticket-list {
+    justify-items: start;
+  }
+}

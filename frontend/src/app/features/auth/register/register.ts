@@ -2,16 +2,27 @@ import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   computed,
+  effect,
   ElementRef,
   inject,
   input,
   signal,
+  untracked,
   viewChildren,
 } from '@angular/core';
-import { form, FormField, ReadonlyFieldTree, required, submit } from '@angular/forms/signals';
+import {
+  form,
+  FormField,
+  readonly,
+  ReadonlyFieldTree,
+  required,
+  submit,
+} from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
 import { LucideEye, LucideEyeOff } from '@lucide/angular';
 import { firstValueFrom } from 'rxjs';
+import { PublicBooking } from '../../../core/api/booking.models';
+import { BookingsApi } from '../../../core/api/bookings.api';
 import { ClientRequest } from '../../../core/api/client.models';
 import {
   DEFAULT_PHONE_COUNTRY,
@@ -48,6 +59,7 @@ type RegisterModel = ClientRequest & { phoneCountry: string };
 })
 export class Register {
   private readonly clientsApi = inject(ClientsApi);
+  private readonly bookingsApi = inject(BookingsApi);
   private readonly session = inject(SessionService);
   private readonly router = inject(Router);
 
@@ -57,6 +69,16 @@ export class Register {
   /** `?volver=`, que trae de Ingresar: adonde ir después de crear la cuenta. */
   readonly volver = input<string | string[]>();
   protected readonly backParams = computed(() => backParamsOf(this.router, this.volver()));
+
+  /**
+   * `?booking=`, que trae «Creá tu cuenta» de una reserva de mostrador (GH-99): el código de su
+   * enlace. Con él el email de la reserva va precargado y sin poder cambiarse, y al terminar el
+   * registro la reserva queda en la cuenta nueva.
+   */
+  readonly booking = input<string>();
+  /** La reserva que se va a sumar, o `null` mientras carga o si el enlace ya no sirve para eso. */
+  protected readonly claimed = signal<PublicBooking | null>(null);
+  protected readonly claimState = signal<'none' | 'loading' | 'ready' | 'unavailable'>('none');
 
   protected readonly countries = PHONE_COUNTRIES;
 
@@ -75,8 +97,44 @@ export class Register {
     (path) => {
       personalDataRules(path);
       required(path.password, { message: 'Elegí una contraseña.' });
+      // Con una reserva de mostrador el email es el de la reserva: no se cambia.
+      readonly(path.email, () => this.claimState() === 'ready');
     },
   );
+
+  constructor() {
+    effect(() => {
+      const code = this.booking();
+      untracked(() => this.loadBooking(code));
+    });
+  }
+
+  /** Trae la reserva del enlace y precarga el email y el nombre del titular (editable). */
+  private loadBooking(code: string | undefined): void {
+    this.claimed.set(null);
+    if (!code) {
+      this.claimState.set('none');
+      return;
+    }
+    this.claimState.set('loading');
+    this.bookingsApi.byLink(code).subscribe({
+      next: (booking) => {
+        if (!booking.claimable || !booking.claimEmail) {
+          this.claimState.set('unavailable');
+          return;
+        }
+        const [firstName, ...rest] = (booking.claimName ?? '').trim().split(/\s+/);
+        this.registerForm.email().value.set(booking.claimEmail);
+        if (!this.registerForm.firstName().value()) {
+          this.registerForm.firstName().value.set(firstName ?? '');
+          this.registerForm.lastName().value.set(rest.join(' '));
+        }
+        this.claimed.set(booking);
+        this.claimState.set('ready');
+      },
+      error: () => this.claimState.set('unavailable'),
+    });
+  }
 
   /** El error general de arriba: un duplicado, sin conexión, etc. */
   protected readonly formError = signal('');
@@ -115,6 +173,9 @@ export class Register {
     await submit(this.registerForm, async () => {
       const { phoneCountry: country, ...value } = this.registerForm().value();
       const request: ClientRequest = { ...value, phone: joinPhone(country, value.phone) };
+      // Con la reserva de mostrador a la vista, el código viaja y el backend la suma a la cuenta nueva.
+      const toClaim = this.claimState() === 'ready' ? this.claimed() : null;
+      if (toClaim) request.bookingCode = this.booking();
 
       try {
         await firstValueFrom(this.clientsApi.register(request));
@@ -136,6 +197,10 @@ export class Register {
       }
 
       // Adonde venía o al Inicio, como al ingresar. El botón sigue en «cargando» hasta llegar.
+      if (toClaim) {
+        await this.router.navigate(['/bookings', toClaim.id]);
+        return;
+      }
       const backTo = resolveBackTo(this.router, this.volver());
       await this.router.navigateByUrl(backTo ?? homeFor('USER'));
       return;

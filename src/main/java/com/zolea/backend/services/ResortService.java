@@ -430,6 +430,9 @@ public class ResortService {
         if (request.coverPhotoUrl() != null) {
             resort.setCoverPhotoUrl(blankToNull(request.coverPhotoUrl()));
         }
+        // El contacto público (GH-98) también va siempre en el formulario: vacío, se borra.
+        resort.setContactPhone(blankToNull(request.contactPhone()));
+        resort.setContactEmail(blankToNull(request.contactEmail()));
 
         return mapToResponse(resortRepository.save(resort));
     }
@@ -594,7 +597,9 @@ public class ResortService {
                 rating == null ? null
                         : BigDecimal.valueOf(rating.average()).setScale(1, RoundingMode.HALF_UP),
                 rating == null ? 0 : rating.count(),
-                availableUnits
+                availableUnits,
+                r.getContactPhone(),
+                r.getContactEmail()
         );
     }
 }

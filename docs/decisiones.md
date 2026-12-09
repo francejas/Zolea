@@ -513,3 +513,72 @@ qué ve la persona cuando no responde.
 **Lo que se paga.** Con la IA apagada, la persona ve el campo, lo usa y recién ahí se entera de que
 no anda. Y los resúmenes de la demo pueden quedar viejos respecto de las reseñas: se escribieron
 para las reseñas que carga el archivo y no se actualizan solos si se cambia ese archivo.
+
+## 20. Los emails de la reserva salen después de guardar, y el enlace va con un código propio
+
+**Problema.** El #98 suma cuatro emails (confirmación con los QR, cancelación, recordatorio y
+vencida) y un enlace público por reserva. Hacía falta que un email no demore ni rompa la operación,
+que no salga si la operación se revierte, que la confirmación no salga dos veces cuando llegan a la
+vez el aviso de MercadoPago y el retorno del navegador, y que el enlace no se pueda adivinar.
+
+**Decisión** (06/12/2026).
+
+- **El envío está detrás de `mail/Mailer`**, como la pasarela y la IA: `SmtpMailer` es el único que
+  sabe de SMTP, y las pruebas usan uno de mentira (`support/FakeMailer`). Sin `MAIL_HOST` no se manda
+  nada y queda en el log. En `dev` y en Docker el servidor por defecto es Mailpit, que no reenvía:
+  los datos de demostración tienen emails reales.
+- **El email se pide con un evento** (`BookingEmailEvent`) dentro de la transacción que cambia la
+  reserva, y sale en otro hilo **después del commit** (`@Async` y `AFTER_COMMIT`, como el resumen de
+  las reseñas). Si falla, se anota y no se reintenta: la reserva queda como estaba.
+- **La confirmación se pide solo donde la reserva pasa de pendiente a confirmada**
+  (`BookingService.confirmBookingPayment`). La segunda llegada la encuentra confirmada y no pide
+  nada; si las dos llegan juntas, el registro del pago es único en la base (decisión 8), la
+  transacción que pierde se revierte y su evento no sale.
+- **El recordatorio** lo busca una tarea cada cinco minutos desde las 18 h de Buenos Aires, con el
+  reloj de la aplicación, para las confirmadas que empiezan mañana y se crearon antes de esa hora.
+  Queda anotado en `booking.reminder_sent_at`, así sale una sola vez, y si la aplicación estaba
+  apagada a las 18 sale igual en cuanto arranca.
+- **El enlace usa `booking.public_code`**: 32 bytes al azar en Base64 para URL, distinto de los
+  `qrToken`, asignado al guardar la reserva. Un código que no existe responde `404` como cualquier
+  reserva. La página pública no muestra el DNI y muestra los QR solo de una reserva confirmada.
+- **El QR del email codifica el `qrToken` tal cual**, con la misma corrección (M) y el mismo margen
+  que el de la app: la entrada lo valida igual.
+
+**Lo que se paga.** Un email que falla no se vuelve a intentar: si el servidor de correo estaba
+caído, el cliente no lo recibe y le queda la app o el enlace. Y quien tenga el enlace ve la reserva
+y entra con sus QR, igual que quien tenga el email.
+
+## 21. La reserva de mostrador con email se suma a una cuenta solo desde su enlace
+
+**Problema.** El #99 deja cargar un email en la reserva de mostrador para mandarle la confirmación y
+dejar que la persona la pase a una cuenta. Zolea no verifica los emails de las cuentas: si la suma
+se hiciera sola cuando coincide el email, cualquiera podría registrarse con el email de otro y
+quedarse con sus QR.
+
+**Decisión** (06/12/2026).
+
+- **Nunca se suma sola.** La suma exige el código del enlace (`booking.public_code`), que llegó a esa
+  casilla y es la prueba. Se hace de dos maneras: con sesión iniciada
+  (`POST /api/bookings/link/{code}/claim`) o al registrarse (`bookingCode` en `POST /api/clients`).
+- **Lo controla el backend, no el front.** En las dos el email tiene que ser el de la reserva
+  (sin mayúsculas ni espacios). La regla vive en `Booking.requireClaimableBy` y `claimFor`: no se suma
+  una cancelada ni una que ya está en una cuenta; repetir con la misma cuenta no hace nada.
+- **Al registrarse con un código que no sirve se rechaza el registro entero.** Una cuenta creada y sin
+  la reserva, con un error a medias, es peor que pedirle que revise.
+- **Una reserva sumada se anota en `claimed_at`** y su `client` pasa a ser la cuenta; sigue
+  guardando `walkInName`, que dice que se cobró en el mostrador. Deja de ser «de mostrador» para
+  el listado de clientes del balneario y para los emails, y entra en Mis reservas y en las reseñas
+  como cualquier otra. Los QR no cambian.
+- **Cambiar el email genera un `public_code` nuevo.** El enlace viejo pudo llegar a otra persona (una
+  dirección mal escrita) y no puede seguir mostrando la reserva ni dejando sumarla. Después se
+  reenvía la confirmación a la dirección nueva. No se puede cambiar el email de una reserva ya sumada
+  (el email es el de la cuenta), ni de una cancelada.
+- **Reenviar y cambiar son del propio balneario:** la reserva de otro responde `404`.
+- **La reserva de mostrador recibe la confirmación, el recordatorio y la cancelación del balneario**,
+  no el email de vencida (nace confirmada). Los textos hablan del mostrador: el total no dice «pagado
+  online» y el reintegro no pasa por MercadoPago, lo arregla el balneario.
+
+**Lo que se paga.** Quien tenga el enlace y una cuenta con el mismo email se lleva la reserva: es la
+misma confianza que ya tenía el enlace, que muestra los QR a quien lo abre. Con una dirección mal
+escrita que existe de verdad, esa persona recibe la reserva hasta que el balneario cambie el email.
+Cuando se verifiquen los emails de las cuentas se podrá sumar sola; eso es de producción.

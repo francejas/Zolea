@@ -38,6 +38,9 @@ public record BookingResponse(
         // Si el cliente ya la calificó: Mis reservas muestra «Calificar» solo si no.
         boolean reviewed,
         // Los cobros registrados, el más nuevo primero; la lista vacía si no hubo ninguno (RF40).
-        List<PaymentSummaryResponse> payments
+        List<PaymentSummaryResponse> payments,
+        // Reserva de mostrador (GH-99): el email que se cargó y cuándo se sumó a una cuenta; null si no.
+        String walkInEmail,
+        LocalDateTime claimedAt
 ) {
 }

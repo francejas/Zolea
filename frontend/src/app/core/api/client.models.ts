@@ -8,6 +8,8 @@ export interface ClientRequest {
   phone: string;
   dni: string;
   password: string;
+  /** Al crear la cuenta desde una reserva de mostrador (GH-99): el código de su enlace. */
+  bookingCode?: string;
 }
 
 /**

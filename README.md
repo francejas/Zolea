@@ -305,7 +305,23 @@ JWT_SECRET=tu_clave_secreta_muy_larga_aqui
 
 # Gemini (opcional) — sin clave, la app anda igual, sin el resumen ni la búsqueda con una frase
 GEMINI_API_KEY=
+
+# Emails de la reserva (opcional) — sin MAIL_HOST no se manda ninguno y la app anda igual.
+# En dev y en Docker van por defecto a Mailpit (http://localhost:8025): dejalos comentados.
+# MAIL_HOST=smtp.ejemplo.com
+# MAIL_PORT=587
+# MAIL_USERNAME=
+# MAIL_PASSWORD=
+# MAIL_FROM=no-responder@zolea.com
+# SUPPORT_EMAIL=soporte@zolea.com
 ```
+
+Los emails de la reserva (confirmación con los QR, cancelación, recordatorio y vencida) salen por
+SMTP. En local, con el perfil `dev` y con Docker Compose, van a **Mailpit**, que los recibe todos
+sin reenviarlos y los muestra en `http://localhost:8025`: los datos de demostración tienen emails
+reales. Para correr el backend fuera de Docker, levantalo junto con la base:
+`docker compose up -d db mailpit`. Las variables `MAIL_*` y `SUPPORT_EMAIL` del `.env` le llegan
+también al contenedor del backend (`docker-compose.yml`).
 
 ### 3. Levantar el backend con Docker
 
@@ -316,6 +332,7 @@ docker compose up --build
 Levanta:
 - **MySQL 8.0** en `localhost:3307` (con datos de prueba cargados automáticamente)
 - **Backend Spring Boot** en `http://localhost:8080`
+- **Mailpit** en `http://localhost:8025`, la casilla donde llegan los emails de prueba
 
 Para recargar datos de seed sin reconstruir la imagen:
 
@@ -414,6 +431,7 @@ Zolea/
 │   │                         # GuestController, AmenityController
 │   ├── dtos/                 # Request / Response por agregado (records)
 │   ├── exceptions/           # GlobalExceptionHandler + excepciones tipadas
+│   ├── mail/                 # Mailer (puerto), SmtpMailer y los QR como imagen
 │   ├── models/               # Entidades JPA (Client, Resort, RentalUnit, Booking,
 │   │                         # Guest, Amenity, Payment) + enums Status y UnitType
 │   ├── payments/             # PaymentGateway (puerto) y MercadoPagoGateway
@@ -436,7 +454,7 @@ Zolea/
 │
 ├── frontend/                 # Interfaz completa en Angular 22
 │
-├── docker-compose.yml        # MySQL 8 (3307) + backend (8080, perfil demo)
+├── docker-compose.yml        # MySQL 8 (3307) + backend (8080, perfil demo) + Mailpit (8025)
 ├── Dockerfile                # Multi-stage build (Maven → JRE)
 └── .env                      # Variables de entorno (no se commitea)
 ```
@@ -470,6 +488,11 @@ clientes ni balnearios. Cada balneario elige cuáles servicios ofrece en Mi baln
 | `zolea.ai.enabled` | `false` apaga la IA aunque haya clave. Por defecto `true` (también `ZOLEA_AI_ENABLED`) |
 | `zolea.ai.model` | El modelo de Gemini. Por defecto `gemini-3.5-flash-lite` |
 | `zolea.ai.api-version` | La versión de la API de Gemini. Por defecto `v1` |
+| `MAIL_HOST` | Servidor SMTP de los emails de la reserva. Sin valor no se manda nada. En `dev`, por defecto `localhost` (Mailpit); en Docker, `mailpit` |
+| `MAIL_PORT` | Puerto SMTP. Por defecto `587`; `1025` (Mailpit) en `dev` y en Docker |
+| `MAIL_USERNAME` / `MAIL_PASSWORD` | Usuario y contraseña del SMTP. Con usuario, se autentica con STARTTLS. Por defecto vacíos |
+| `MAIL_FROM` | La casilla del remitente «Zolea». Por defecto `no-responder@zolea.com` |
+| `SUPPORT_EMAIL` | El email que va al pie, «por un problema con Zolea». Por defecto `soporte@zolea.com` |
 
 ---
 

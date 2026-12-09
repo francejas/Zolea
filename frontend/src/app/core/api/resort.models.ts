@@ -82,6 +82,10 @@ export interface Resort {
    * Se genera al crear o editar una reseña; null si todavía no hay.
    */
   reviewSummary?: string | null;
+  /** El teléfono o WhatsApp de contacto, público (GH-98); null si no lo cargó. */
+  contactPhone?: string | null;
+  /** El email de contacto, público (GH-98); null si no lo cargó. */
+  contactEmail?: string | null;
 }
 
 /**
@@ -95,6 +99,9 @@ export interface ResortRequest {
   description: string;
   /** Los servicios que ofrece. Una lista vacía los saca todos. */
   amenityIds: number[];
+  /** El contacto público (GH-98): vacío, se borra. */
+  contactPhone: string;
+  contactEmail: string;
 }
 
 /** El administrador de un balneario en la lista de la cuenta de Zolea. */

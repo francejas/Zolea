@@ -10,9 +10,11 @@ import {
   viewChild,
 } from '@angular/core';
 import {
+  email,
   form,
   FormField,
   maxLength,
+  pattern,
   required,
   SchemaPath,
   submit,
@@ -23,6 +25,7 @@ import {
   LucideDynamicIcon,
   LucideIcon,
   LucideImages,
+  LucidePhone,
   LucideSparkles,
   LucideStore,
   LucideUser,
@@ -51,7 +54,12 @@ interface ResortModel {
   location: string;
   description: string;
   amenityIds: number[];
+  contactPhone: string;
+  contactEmail: string;
 }
+
+/** El teléfono de contacto: números, espacios, +, guiones y paréntesis, como lo acepta el backend. */
+const PHONE = /^[0-9+() -]{6,30}$/;
 
 /** Lo que entra en las columnas de texto de la base. */
 const MAX_TEXT = 255;
@@ -61,6 +69,8 @@ const toModel = (resort: Resort): ResortModel => ({
   location: resort.location,
   description: resort.description ?? '',
   amenityIds: resort.amenities.map((amenity) => amenity.idAmenity),
+  contactPhone: resort.contactPhone ?? '',
+  contactEmail: resort.contactEmail ?? '',
 });
 
 const emptyModel = (): ResortModel => ({
@@ -68,6 +78,8 @@ const emptyModel = (): ResortModel => ({
   location: '',
   description: '',
   amenityIds: [],
+  contactPhone: '',
+  contactEmail: '',
 });
 
 /** Siempre completo. La foto no va: se sube aparte, y sin el campo el backend deja la que había. */
@@ -76,6 +88,8 @@ const toRequest = (value: ResortModel): ResortRequest => ({
   location: value.location.trim(),
   description: value.description.trim(),
   amenityIds: value.amenityIds,
+  contactPhone: value.contactPhone.trim(),
+  contactEmail: value.contactEmail.trim(),
 });
 
 /**
@@ -112,6 +126,7 @@ interface ActiveNotice {
     FormField,
     LucideCheck,
     LucideImages,
+    LucidePhone,
     LucideSparkles,
     LucideStore,
     LucideUser,
@@ -145,6 +160,12 @@ export class MyResort {
   protected readonly resortForm = form(this.model, (path) => {
     requiredText(path.name, 'Escribí el nombre del balneario.');
     requiredText(path.location, 'Escribí la dirección del balneario.');
+    // El contacto es opcional: solo se revisa lo que se escribió.
+    pattern(path.contactPhone, PHONE, {
+      message: 'Escribí un teléfono válido: números, espacios, +, guiones o paréntesis.',
+    });
+    email(path.contactEmail, { message: 'Escribí un email válido.' });
+    maxLength(path.contactEmail, MAX_TEXT, { message: `Hasta ${MAX_TEXT} caracteres.` });
   });
 
   /** Se guardó: el aviso queda mientras no se toque nada. */
@@ -179,6 +200,8 @@ export class MyResort {
       value.name.trim() !== saved.name ||
       value.location.trim() !== saved.location ||
       value.description.trim() !== saved.description ||
+      value.contactPhone.trim() !== saved.contactPhone ||
+      value.contactEmail.trim() !== saved.contactEmail ||
       !sameIds(value.amenityIds, saved.amenityIds)
     );
   });

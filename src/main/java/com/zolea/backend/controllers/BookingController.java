@@ -5,7 +5,9 @@ import com.zolea.backend.dtos.booking.BookingRequest;
 import com.zolea.backend.dtos.booking.BookingResponse;
 import com.zolea.backend.dtos.booking.CancellationResponse;
 import com.zolea.backend.dtos.booking.PaymentUrlResponse;
+import com.zolea.backend.dtos.booking.PublicBookingResponse;
 import com.zolea.backend.dtos.booking.WalkInBookingResponse;
+import com.zolea.backend.dtos.booking.WalkInEmailRequest;
 import com.zolea.backend.exceptions.booking.WalkInWithClientException;
 import com.zolea.backend.exceptions.booking.WebBookingWithWalkInException;
 import com.zolea.backend.security.UserPrincipal;
@@ -69,9 +71,9 @@ public class BookingController {
     })
     public ResponseEntity<BookingCheckoutResponse> createBooking(@Valid @RequestBody BookingRequest request) {
         // El titular a mano es solo del mostrador: la reserva web siempre es del cliente que pide.
-        if (hasText(request.walkInName()) || hasText(request.walkInDni())) {
+        if (hasText(request.walkInName()) || hasText(request.walkInDni()) || hasText(request.walkInEmail())) {
             throw new WebBookingWithWalkInException(
-                    "La reserva web es del cliente que la pide: no lleva walkInName ni walkInDni, que son de la reserva de mostrador.");
+                    "La reserva web es del cliente que la pide: no lleva walkInName, walkInDni ni walkInEmail, que son de la reserva de mostrador.");
         }
         var checkout = checkoutService.start(request);
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -249,6 +251,79 @@ public class BookingController {
      * <p>Los tres parámetros son opcionales a propósito. Eran obligatorios, y si MercadoPago no
      * mandaba alguno la petición moría con un error en pantalla en lugar de mostrar la reserva.
      */
+    // El enlace de la reserva (GH-98): público, como los retornos de MercadoPago. Lo que lo protege es
+    // el código, largo y al azar; uno que no existe responde 404 como cualquier reserva.
+    @GetMapping("/link/{code}")
+    @Operation(summary = "La reserva de un enlace (público)",
+            description = "La página pública del enlace que llega por email: la reserva y el QR de cada persona, "
+                    + "sin iniciar sesión. Los QR van solo si la reserva está confirmada. No lleva DNI ni datos de la cuenta.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "La reserva del enlace"),
+            @ApiResponse(responseCode = "404", description = "No hay ninguna reserva con ese código", content = @Content)
+    })
+    public ResponseEntity<PublicBookingResponse> getByLink(@PathVariable String code) {
+        return ResponseEntity.ok(bookingService.getByPublicCode(code));
+    }
+
+    // Sumar la reserva de mostrador a una cuenta (GH-99). Pide sesión de cliente: el email de la sesión
+    // tiene que ser el de la reserva, y eso lo comprueba el servicio. Nunca se suma sola por coincidir
+    // el email; hace falta el código del enlace, que llegó a esa casilla.
+    @PreAuthorize("!hasRole('ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
+    @PostMapping("/link/{code}/claim")
+    @Operation(summary = "Sumar una reserva de mostrador a mi cuenta",
+            description = "Con el código del enlace que llegó por email. Solo si el email de la sesión es el de la reserva "
+                    + "(sin importar mayúsculas ni espacios). Repetir con la misma cuenta no hace nada. No suma una reserva "
+                    + "cancelada ni una que ya está en otra cuenta. Los QR no cambian.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "La reserva, ya en la cuenta"),
+            @ApiResponse(responseCode = "400", description = "Otro email: «Esta reserva se hizo con otro email. Iniciá sesión con ese email para sumarla»; o está cancelada, o ya está en otra cuenta", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Sin token, o con el token vencido", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Un administrador no tiene cuenta de cliente", content = @Content),
+            @ApiResponse(responseCode = "404", description = "No hay ninguna reserva con ese código", content = @Content)
+    })
+    public ResponseEntity<BookingResponse> claimByLink(
+            @PathVariable String code, @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(bookingService.claimByPublicCode(code, principal.getUsername()));
+    }
+
+    @PreAuthorize("hasRole('ADMIN') and @bookingAccess.inResort(#id, principal.idManagedResort)")
+    @SecurityRequirement(name = "bearerAuth")
+    @PostMapping("/{id}/resend-email")
+    @Operation(summary = "Reenviar la confirmación de una reserva de mostrador (Admin)",
+            description = "Vuelve a mandar la confirmación al email de la reserva. Solo si tiene email, no se sumó a una cuenta y no está cancelada.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "El email quedó pedido; sale después de guardar"),
+            @ApiResponse(responseCode = "400", description = "No tiene email, ya está en una cuenta, está cancelada o no es de mostrador", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Sin token, o con el token vencido", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Hace falta ser el administrador de un balneario", content = @Content),
+            @ApiResponse(responseCode = "404", description = "La reserva no existe, o es de otro balneario: la respuesta es la misma", content = @Content)
+    })
+    public ResponseEntity<Void> resendEmail(
+            @PathVariable Long id, @AuthenticationPrincipal UserPrincipal principal) {
+        bookingService.resendWalkInEmail(id, principal.requireManagedResort());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PreAuthorize("hasRole('ADMIN') and @bookingAccess.inResort(#id, principal.idManagedResort)")
+    @SecurityRequirement(name = "bearerAuth")
+    @PatchMapping("/{id}/email")
+    @Operation(summary = "Cambiar el email de una reserva de mostrador (Admin)",
+            description = "Corrige la dirección y manda la confirmación a la nueva. El enlace anterior deja de servir: "
+                    + "pudo llegar a otra persona. No se puede si la reserva ya se sumó a una cuenta.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "La reserva con su email nuevo"),
+            @ApiResponse(responseCode = "400", description = "Email inválido, la reserva ya está en una cuenta, está cancelada o no es de mostrador", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Sin token, o con el token vencido", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Hace falta ser el administrador de un balneario", content = @Content),
+            @ApiResponse(responseCode = "404", description = "La reserva no existe, o es de otro balneario: la respuesta es la misma", content = @Content)
+    })
+    public ResponseEntity<BookingResponse> changeEmail(
+            @PathVariable Long id, @Valid @RequestBody WalkInEmailRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(bookingService.changeWalkInEmail(id, principal.requireManagedResort(), request.email()));
+    }
+
     @GetMapping("/success")
     @Operation(summary = "Retorno de pago exitoso (MercadoPago)",
             description = "Comprueba el pago contra MercadoPago y recién entonces confirma la reserva.")

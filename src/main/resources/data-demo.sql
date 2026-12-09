@@ -976,3 +976,34 @@ UPDATE resort SET review_summary = 'Los clientes elogian la tranquilidad del lug
 UPDATE resort SET review_summary = 'Los clientes destacan el ambiente, con mucha onda y buena música, ideal para ir con amigos. Como punto negativo, una persona cuenta que la carpa tenía la lona rota.' WHERE id_resort = 3;
 UPDATE resort SET review_summary = 'Los clientes lo recomiendan para ir con chicos: es un lugar tranquilo y con guardavidas atentos. Todavía hay una sola reseña con comentario y no hay críticas.' WHERE id_resort = 4;
 UPDATE resort SET review_summary = 'Los clientes destacan la playa ancha y casi vacía, ideal para desconectar. Todavía hay una sola reseña con comentario y no hay críticas.' WHERE id_resort = 5;
+
+-- =============================================================================
+-- GH-98: emails de la reserva
+-- Cada reserva tiene un código secreto para su enlace público (booking.public_code).
+-- La aplicación lo asigna al crear la reserva; las de este archivo entran por SQL,
+-- así que se les asigna acá uno largo y al azar a cada una. El de la demo sale de
+-- SHA2 sobre UUID() y RAND(): alcanza para datos de prueba, que se recargan en
+-- cada arranque.
+-- El contacto público va cargado solo en Zolea Club de Playa, para ver en la Ficha
+-- y en el pie de los emails cómo queda con contacto y sin él.
+-- =============================================================================
+UPDATE booking SET public_code = SHA2(CONCAT(id, '-', UUID(), '-', RAND()), 256) WHERE public_code IS NULL;
+UPDATE resort SET contact_phone = '+54 9 223 555-0100', contact_email = 'reservas@zoleaclub.com.ar' WHERE id_resort = 1;
+
+-- =============================================================================
+-- GH-99: reserva de mostrador con email
+-- Una reserva de mostrador confirmada, con el email de Natalia Romero
+-- (nati.romero@gmail.com, cliente de la demo) y sin sumar a ninguna cuenta: sirve
+-- para probar «Ya tengo cuenta» (iniciar sesión como Natalia y abrir su enlace) y
+-- el panel (Reenviar email y Cambiar email). Su enlace es
+-- /booking-link/demo-mostrador-con-email. No sale ningún email al cargarla.
+-- Se carga en un día futuro (@today + 20 días) sobre la A-11 de Zolea Club de Playa.
+-- =============================================================================
+INSERT INTO booking (id, start_date, end_date, total_price, status, created_at,
+                     walk_in_name, walk_in_dni, walk_in_email, public_code, id_client, id_rental_unit)
+SELECT 3000, @today + INTERVAL 20 DAY, @today + INTERVAL 22 DAY, 3 * u.daily_price, 'CONFIRMED',
+       UTC_TIMESTAMP() - INTERVAL 3 HOUR, 'Natalia Romero', '40010010', 'nati.romero@gmail.com',
+       'demo-mostrador-con-email', NULL, u.id_rental_unit
+FROM rental_unit u WHERE u.id_rental_unit = 11;
+INSERT INTO guest (id_guest, full_name, dni, qr_token, last_entry_at, id_booking) VALUES
+(3000, 'Natalia Romero', '40010010', 'tok-03000-A1-NAT1', NULL, 3000);
